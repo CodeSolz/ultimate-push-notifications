@@ -38,13 +38,21 @@ class Engine {
 	}
 
 	/**
-	 * Hook every trigger a live rule uses.
+	 * Hook every trigger a live rule uses, and any an extension asks for.
 	 *
 	 * @return void
 	 */
 	public static function listen() {
-		foreach ( Rules::live() as $rule ) {
-			$trigger = TriggerRegistry::get( $rule['trigger'] );
+		$keys = \array_map( function ( $rule ) { return $rule['trigger']; }, Rules::live() );
+		/**
+		 * More triggers to listen to — an extension that starts something on
+		 * an event (a journey) gets it through upn_automation_event.
+		 *
+		 * @param string[] $keys
+		 */
+		$keys = \array_unique( (array) \apply_filters( 'upn_automation_listen', \array_values( $keys ) ) );
+		foreach ( $keys as $key ) {
+			$trigger = TriggerRegistry::get( (string) $key );
 			if ( ! $trigger || isset( self::$bound[ $trigger->key() ] ) ) {
 				continue;
 			}

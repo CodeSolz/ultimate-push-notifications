@@ -74,6 +74,11 @@ class Compose {
 			return $this->respond( false, __( 'Not sent', 'ultimate-push-notifications' ), $result->get_error_message() );
 		}
 
+		// An extension that took the send over (e.g. held it for approval) says what happened.
+		if ( isset( $result['message'] ) ) {
+			return $this->respond( true, isset( $result['title'] ) ? (string) $result['title'] : __( 'Done', 'ultimate-push-notifications' ), (string) $result['message'], array( 'log_id' => (int) $result['log_id'], 'recipients' => (int) $result['recipients'] ) );
+		}
+
 		$text = $result['queued']
 			? \sprintf(
 				/* translators: %d: count */

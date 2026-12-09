@@ -21,6 +21,159 @@ if ( ! defined( 'CS_UPN_VERSION' ) ) {
 
 class ComposePage {
 
+	/** Emoji offered in the picker: the ones notifications actually use. */
+	const EMOJI = array( '🔔', '🔥', '🎉', '✨', '⚡', '🚀', '💥', '⭐', '❤️', '👍', '👉', '✅', '❗', '⏰', '📣', '📢', '🆕', '🎁', '🛒', '🛍️', '💰', '🏷️', '💸', '📦', '🚚', '✈️', '📅', '📰', '📝', '💬', '📞', '📧', '🎯', '🏆', '🎵', '📷', '🎬', '🍕', '☕', '🌟', '😀', '😍', '🤩', '😎', '🙌', '👏', '💯', '🔒' );
+
+	/**
+	 * How the notification will look: Windows, macOS, Android, iPhone — updated as you type.
+	 *
+	 * @return void
+	 */
+	public static function preview_html() {
+		$site = \wp_parse_url( \home_url( '/' ), PHP_URL_HOST );
+		?>
+		<h3 style="margin-top:0"><?php \esc_html_e( 'Preview', 'ultimate-push-notifications' ); ?></h3>
+		<div class="upn-pv" id="upn-pv" data-site="<?php echo \esc_attr( (string) $site ); ?>">
+			<div class="upn-pv__tabs" role="tablist">
+				<?php foreach ( array( 'windows' => 'Windows', 'mac' => 'macOS', 'android' => 'Android', 'ios' => 'iPhone' ) as $key => $label ) : ?>
+					<button type="button" role="tab" class="upn-pv__tab<?php echo 'windows' === $key ? ' is-on' : ''; ?>" data-pv="<?php echo \esc_attr( $key ); ?>"><?php echo \esc_html( $label ); ?></button>
+				<?php endforeach; ?>
+			</div>
+			<div class="upn-pv__stage upn-pv--windows" id="upn-pv-stage">
+				<div class="upn-pv__card">
+					<div class="upn-pv__head"><span class="upn-pv__app">🌐 <span id="upn-pv-browser">Chrome</span></span><span class="upn-pv__site" id="upn-pv-site"><?php echo \esc_html( (string) $site ); ?></span><span class="upn-pv__time"><?php \esc_html_e( 'now', 'ultimate-push-notifications' ); ?></span></div>
+					<div class="upn-pv__main">
+						<img class="upn-pv__icon" id="upn-pv-icon" alt="" hidden />
+						<div class="upn-pv__text"><div class="upn-pv__title" id="upn-pv-title"></div><div class="upn-pv__body" id="upn-pv-body"></div></div>
+					</div>
+					<img class="upn-pv__image" id="upn-pv-image" alt="" hidden />
+				</div>
+			</div>
+			<p class="description" id="upn-pv-warn"></p>
+		</div>
+		<style>
+			.upn-pv{margin:0 0 1.5em}
+			.upn-pv__tabs{display:flex;gap:4px;margin-bottom:8px;flex-wrap:wrap}
+			.upn-pv__tab{border:1px solid #c3c4c7;background:#fff;border-radius:3px;padding:3px 10px;cursor:pointer;font-size:12px}
+			.upn-pv__tab.is-on{background:#2271b1;border-color:#2271b1;color:#fff}
+			.upn-pv__stage{padding:16px;border-radius:8px;background:linear-gradient(135deg,#1e3a8a,#312e81);min-height:120px}
+			.upn-pv__card{background:#fff;color:#1d2327;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.25);overflow:hidden;max-width:360px;font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+			.upn-pv__head{display:flex;gap:6px;align-items:center;padding:8px 12px 0;font-size:11px;color:#646970}
+			.upn-pv__site{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+			.upn-pv__main{display:flex;gap:10px;padding:6px 12px 10px;align-items:flex-start}
+			.upn-pv__icon{width:40px;height:40px;border-radius:6px;object-fit:cover;flex:0 0 auto}
+			.upn-pv__text{min-width:0;flex:1}
+			.upn-pv__title{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+			.upn-pv__body{color:#3c434a;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+			.upn-pv__image{display:block;width:100%;max-height:180px;object-fit:cover}
+			.upn-pv--mac .upn-pv__card{border-radius:14px;background:rgba(246,246,246,.96);max-width:340px}
+			.upn-pv--mac .upn-pv__image{display:none!important}
+			.upn-pv--mac .upn-pv__icon{order:2;width:36px;height:36px}
+			.upn-pv--android .upn-pv__stage,.upn-pv--android{background:#121212}
+			.upn-pv--android .upn-pv__card{border-radius:18px;background:#2b2b2b;color:#e8eaed;max-width:340px}
+			.upn-pv--android .upn-pv__body{color:#bdc1c6;-webkit-line-clamp:1}
+			.upn-pv--android .upn-pv__head{color:#9aa0a6}
+			.upn-pv--ios{background:linear-gradient(160deg,#0f172a,#7c3aed)}
+			.upn-pv--ios .upn-pv__card{border-radius:18px;background:rgba(245,245,245,.92);max-width:340px}
+			.upn-pv--ios .upn-pv__image{display:none!important}
+			.upn-emoji-btn{margin-left:4px;cursor:pointer;border:1px solid #c3c4c7;background:#fff;border-radius:3px;padding:0 6px;font-size:14px;line-height:22px}
+			.upn-emoji-pop{position:absolute;z-index:100000;background:#fff;border:1px solid #c3c4c7;border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.15);padding:6px;display:grid;grid-template-columns:repeat(8,30px);gap:2px}
+			.upn-emoji-pop button{border:0;background:transparent;font-size:18px;line-height:28px;cursor:pointer;border-radius:4px}
+			.upn-emoji-pop button:hover{background:#f0f0f1}
+		</style>
+		<?php
+	}
+
+	/**
+	 * Live preview and the emoji picker.
+	 *
+	 * @return void
+	 */
+	public static function preview_script() {
+		$i18n = array(
+			'title'      => \__( 'Your title', 'ultimate-push-notifications' ),
+			'body'       => \__( 'Your message', 'ultimate-push-notifications' ),
+			'longTitle'  => \__( 'The title is over 40 characters — most phones cut it off.', 'ultimate-push-notifications' ),
+			'longBody'   => \__( 'The message is over 120 characters — mobile shows about two lines.', 'ultimate-push-notifications' ),
+			'macImage'   => \__( 'macOS and iPhone do not show the large image.', 'ultimate-push-notifications' ),
+			'emoji'      => \__( 'Insert emoji', 'ultimate-push-notifications' ),
+		);
+		?>
+		<script>
+		( function () {
+			var t = <?php echo \wp_json_encode( $i18n ); ?>, emoji = <?php echo \wp_json_encode( self::EMOJI ); ?>;
+			var $ = function ( id ) { return document.getElementById( id ); };
+			var stage = $( 'upn-pv-stage' ), view = 'windows', last = $( 'upn-c-title' );
+			if ( ! stage ) { return; }
+			var browsers = { windows: 'Chrome', mac: 'Chrome', android: 'Chrome', ios: 'Safari' };
+
+			function render() {
+				var title = $( 'upn-c-title' ).value, body = $( 'upn-c-body' ).value;
+				var icon = $( 'upn-c-icon' ).value, image = $( 'upn-c-image' ).value;
+				$( 'upn-pv-title' ).textContent = title || t.title;
+				$( 'upn-pv-body' ).textContent = body || t.body;
+				$( 'upn-pv-browser' ).textContent = browsers[ view ];
+				var ic = $( 'upn-pv-icon' ); if ( /^https?:\/\//.test( icon ) ) { ic.src = icon; ic.hidden = false; } else { ic.hidden = true; }
+				var im = $( 'upn-pv-image' ); if ( /^https?:\/\//.test( image ) ) { im.src = image; im.hidden = false; } else { im.hidden = true; }
+				var w = [];
+				if ( title.length > 40 ) { w.push( t.longTitle ); }
+				if ( body.length > 120 ) { w.push( t.longBody ); }
+				if ( image && ( view === 'mac' || view === 'ios' ) ) { w.push( t.macImage ); }
+				$( 'upn-pv-warn' ).textContent = w.join( ' ' );
+			}
+			document.querySelectorAll( '.upn-pv__tab' ).forEach( function ( b ) {
+				b.addEventListener( 'click', function () {
+					document.querySelectorAll( '.upn-pv__tab' ).forEach( function ( x ) { x.classList.toggle( 'is-on', x === b ); } );
+					view = b.getAttribute( 'data-pv' );
+					stage.className = 'upn-pv__stage upn-pv--' + view;
+					render();
+				} );
+			} );
+			[ 'upn-c-title', 'upn-c-body', 'upn-c-icon', 'upn-c-image' ].forEach( function ( id ) {
+				var el = $( id ); if ( ! el ) { return; }
+				el.addEventListener( 'input', render );
+				el.addEventListener( 'change', render );
+				if ( id === 'upn-c-title' || id === 'upn-c-body' ) { el.addEventListener( 'focus', function () { last = el; } ); }
+			} );
+			var ext = window.UPN_Compose || {}, before = ext.onFieldsSet;
+			ext.onFieldsSet = function ( f ) { if ( before ) { before( f ); } render(); };
+
+			// The emoji picker, next to the Title and Message labels.
+			var pop = null;
+			function closePop() { if ( pop && pop.parentNode ) { pop.parentNode.removeChild( pop ); } pop = null; }
+			function insert( text ) {
+				var el = last, s = el.selectionStart || el.value.length, e = el.selectionEnd || s;
+				el.value = el.value.slice( 0, s ) + text + el.value.slice( e );
+				el.focus(); el.setSelectionRange( s + text.length, s + text.length );
+				el.dispatchEvent( new Event( 'input' ) );
+			}
+			[ 'upn-c-title', 'upn-c-body' ].forEach( function ( id ) {
+				var label = document.querySelector( 'label[for="' + id + '"]' ); if ( ! label ) { return; }
+				var btn = document.createElement( 'button' );
+				btn.type = 'button'; btn.className = 'upn-emoji-btn'; btn.textContent = '😀'; btn.title = t.emoji; btn.setAttribute( 'aria-label', t.emoji );
+				btn.addEventListener( 'click', function ( ev ) {
+					ev.stopPropagation(); last = $( id );
+					if ( pop ) { closePop(); return; }
+					pop = document.createElement( 'div' ); pop.className = 'upn-emoji-pop';
+					emoji.forEach( function ( e ) {
+						var b = document.createElement( 'button' ); b.type = 'button'; b.textContent = e;
+						b.addEventListener( 'click', function () { insert( e ); closePop(); } );
+						pop.appendChild( b );
+					} );
+					var r = btn.getBoundingClientRect();
+					pop.style.top = ( window.scrollY + r.bottom + 4 ) + 'px'; pop.style.left = ( window.scrollX + r.left ) + 'px';
+					document.body.appendChild( pop );
+				} );
+				label.parentNode.appendChild( btn );
+			} );
+			document.addEventListener( 'click', function ( e ) { if ( pop && ! pop.contains( e.target ) ) { closePop(); } } );
+			document.addEventListener( 'keydown', function ( e ) { if ( e.key === 'Escape' ) { closePop(); } } );
+			render();
+		} )();
+		</script>
+		<?php
+	}
+
 	public static function render() {
 		$roles     = \wp_roles()->get_names();
 		$total     = SubscriptionStore::count( 'webpush' );
@@ -184,7 +337,8 @@ class ComposePage {
 				</div>
 
 				<div>
-					<h3 style="margin-top:0"><?php \esc_html_e( 'Merge tags', 'ultimate-push-notifications' ); ?></h3>
+					<?php self::preview_html(); ?>
+					<h3><?php \esc_html_e( 'Merge tags', 'ultimate-push-notifications' ); ?></h3>
 					<p class="description"><?php \esc_html_e( 'Click to insert into the last field you edited.', 'ultimate-push-notifications' ); ?></p>
 					<?php foreach ( $tags as $group => $items ) : ?>
 						<p style="margin:.6em 0 .2em"><strong><?php echo \esc_html( $group ); ?></strong></p>
@@ -196,6 +350,7 @@ class ComposePage {
 				</div>
 			</div>
 		<?php \UltimatePushNotifications\admin\builders\Layout::close(); ?>
+		<?php self::preview_script(); ?>
 
 		<script>
 		(function () {

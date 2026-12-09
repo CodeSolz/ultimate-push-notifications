@@ -29,6 +29,23 @@ class OptIn {
 
 	const OPTION = 'upn_optin';
 
+	/** How the ask looks. bar and modal are free; the rest arrive with the optin.styles entitlement. */
+	const STYLES     = array( 'bar', 'modal', 'card', 'fullscreen' );
+	const PRO_STYLES = array( 'card', 'fullscreen' );
+
+	/**
+	 * The style that will actually be shown: a Pro style without Pro falls back to the bar.
+	 *
+	 * @param string $style
+	 * @return string
+	 */
+	public static function effective_style( $style ) {
+		if ( \in_array( $style, self::PRO_STYLES, true ) && ! \UltimatePushNotifications\pro\Entitlements::can( 'optin.styles' ) ) {
+			return 'bar';
+		}
+		return \in_array( $style, self::STYLES, true ) ? $style : 'bar';
+	}
+
 	/**
 	 * @return array
 	 */
@@ -44,6 +61,10 @@ class OptIn {
 			'prompt_scroll'       => 0,
 			'prompt_dismiss_days' => 7,
 			'prompt_position'     => 'bottom',
+			'prompt_style'        => 'bar',
+			'prompt_exit_intent'  => false,
+			'prompt_countries_mode' => 'all',
+			'prompt_countries'    => array(),
 			'prompt_logged_in'    => true,
 			'prompt_anonymous'    => true,
 			'bell_enabled'        => false,
@@ -88,11 +109,32 @@ class OptIn {
 			'prompt_scroll'       => isset( $input['prompt_scroll'] ) ? \max( 0, \min( 100, (int) $input['prompt_scroll'] ) ) : $d['prompt_scroll'],
 			'prompt_dismiss_days' => isset( $input['prompt_dismiss_days'] ) ? \max( 1, \min( 365, (int) $input['prompt_dismiss_days'] ) ) : $d['prompt_dismiss_days'],
 			'prompt_position'     => $position,
+			'prompt_style'        => isset( $input['prompt_style'] ) && \in_array( $input['prompt_style'], self::STYLES, true ) ? $input['prompt_style'] : $d['prompt_style'],
+			'prompt_exit_intent'  => ! empty( $input['prompt_exit_intent'] ),
+			'prompt_countries_mode' => isset( $input['prompt_countries_mode'] ) && \in_array( $input['prompt_countries_mode'], array( 'all', 'only', 'except' ), true ) ? $input['prompt_countries_mode'] : $d['prompt_countries_mode'],
+			'prompt_countries'    => isset( $input['prompt_countries'] ) ? \UltimatePushNotifications\transport\Geo::codes( $input['prompt_countries'] ) : $d['prompt_countries'],
 			'prompt_logged_in'    => ! isset( $input['prompt_logged_in'] ) ? $d['prompt_logged_in'] : ! empty( $input['prompt_logged_in'] ),
 			'prompt_anonymous'    => ! isset( $input['prompt_anonymous'] ) ? $d['prompt_anonymous'] : ! empty( $input['prompt_anonymous'] ),
 			'bell_enabled'        => ! empty( $input['bell_enabled'] ),
 			'bell_position'       => $bell_pos,
 			'bell_color'          => $color,
+		);
+	}
+
+	/**
+	 * The country rule the prompt follows, or null for "everywhere".
+	 *
+	 * @param array $s settings
+	 * @return array|null mode (only|except), list, url
+	 */
+	public static function country_rule( array $s ) {
+		if ( 'all' === $s['prompt_countries_mode'] || ! $s['prompt_countries'] || ! \UltimatePushNotifications\pro\Entitlements::can( 'optin.styles' ) ) {
+			return null;
+		}
+		return array(
+			'mode' => $s['prompt_countries_mode'],
+			'list' => $s['prompt_countries'],
+			'url'  => \function_exists( 'rest_url' ) ? \rest_url( 'upn/v1/country' ) : '',
 		);
 	}
 
@@ -117,6 +159,27 @@ class OptIn {
 				'scroll'      => $s['prompt_scroll'],
 				'dismissDays' => $s['prompt_dismiss_days'],
 				'position'    => $s['prompt_position'],
+				'style'       => self::effective_style( $s['prompt_style'] ),
+				// Exit intent comes with the Pro styles: ask as the pointer heads for the tab bar.
+				'exitIntent'  => $s['prompt_exit_intent'] && \UltimatePushNotifications\pro\Entitlements::can( 'optin.styles' ),
+				// So does targeting by country: the browser asks upn/v1/country (pages are cached) and the prompt shows or not.
+				'countries'   => self::country_rule( $s ),
+			),
+			'stats'    => array( 'track' => 'optin\Stats@track', 'reason' => 'optin\Stats@reason' ),
+			'feedback' => array(
+				'enabled' => (bool) \UltimatePushNotifications\settings\General::get( 'unsub_feedback' ),
+				'title'   => \__( 'Notifications are off. Mind telling us why?', 'ultimate-push-notifications' ),
+				'reasons' => array(
+					'too_many'     => \__( 'Too many', 'ultimate-push-notifications' ),
+					'not_relevant' => \__( 'Not relevant to me', 'ultimate-push-notifications' ),
+					'temporary'    => \__( 'Just for now', 'ultimate-push-notifications' ),
+					'other'        => \__( 'Something else', 'ultimate-push-notifications' ),
+				),
+				'skip'    => \__( 'Skip', 'ultimate-push-notifications' ),
+				'thanks'  => \__( 'Thanks — that helps.', 'ultimate-push-notifications' ),
+			),
+			'replies'  => array(
+				'needSubscribe' => \__( 'Allow notifications to be told about replies.', 'ultimate-push-notifications' ),
 			),
 			'bell'   => array(
 				'enabled'  => $s['bell_enabled'] && Vapid::has_keys(),
@@ -214,6 +277,7 @@ class OptIn {
 ( function ( blocks, element, components, blockEditor, i18n ) {
 	var el = element.createElement, __ = i18n.__;
 	blocks.registerBlockType( 'upn/subscribe-button', {
+		apiVersion: 3,
 		title: __( 'Push Subscribe Button', 'ultimate-push-notifications' ),
 		icon: 'bell',
 		category: 'widgets',
@@ -226,11 +290,13 @@ class OptIn {
 			return el( element.Fragment, {},
 				el( blockEditor.InspectorControls, {},
 					el( components.PanelBody, { title: __( 'Labels', 'ultimate-push-notifications' ) },
-						el( components.TextControl, { label: __( 'Button text', 'ultimate-push-notifications' ), value: a.text, onChange: function ( v ) { props.setAttributes( { text: v } ); } } ),
-						el( components.TextControl, { label: __( 'Text when subscribed', 'ultimate-push-notifications' ), value: a.subscribedText, onChange: function ( v ) { props.setAttributes( { subscribedText: v } ); } } )
+						el( components.TextControl, { __next40pxDefaultSize: true, __nextHasNoMarginBottom: true, label: __( 'Button text', 'ultimate-push-notifications' ), value: a.text, onChange: function ( v ) { props.setAttributes( { text: v } ); } } ),
+						el( components.TextControl, { __next40pxDefaultSize: true, __nextHasNoMarginBottom: true, label: __( 'Text when subscribed', 'ultimate-push-notifications' ), value: a.subscribedText, onChange: function ( v ) { props.setAttributes( { subscribedText: v } ); } } )
 					)
 				),
-				el( 'button', { type: 'button', className: 'upn-subscribe-button', disabled: true }, a.text || __( 'Get notifications', 'ultimate-push-notifications' ) )
+				el( 'div', blockEditor.useBlockProps(),
+					el( 'button', { type: 'button', className: 'upn-subscribe-button', disabled: true }, a.text || __( 'Get notifications', 'ultimate-push-notifications' ) )
+				)
 			);
 		},
 		save: function () { return null; }
@@ -242,6 +308,7 @@ JS;
 		\register_block_type(
 			'upn/subscribe-button',
 			array(
+				'api_version'     => 3,
 				'editor_script'   => 'upn-subscribe-block',
 				'render_callback' => function ( $attributes ) {
 					return self::button_markup(

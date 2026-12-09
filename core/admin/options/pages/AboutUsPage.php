@@ -78,6 +78,24 @@ class AboutUsPage {
 		$d = 'ultimate-push-notifications';
 		return array(
 			array(
+				'title'       => 'Aisleza – 3D Virtual Store for WooCommerce',
+				'subtitle'    => \__( 'Let shoppers walk through your store', $d ),
+				'description' => \__( 'Turn your WooCommerce catalog into a walk-in 3D store. Categories become aisles, products sit on real shelves with price tags, and shoppers fill a trolley that is your real WooCommerce cart.', $d ),
+				'icon_file'   => 'aisleza.png',
+				'features'    => array( \__( 'Build aisles from your product categories', $d ), \__( 'Products on shelves with live prices & sale tags', $d ), \__( 'Uses your real WooCommerce cart & checkout', $d ) ),
+				'pro_url'     => 'https://aisleza.com/',
+				'wporg_url'   => 'https://wordpress.org/plugins/aisleza-3d-virtual-store-for-woocommerce/',
+			),
+			array(
+				'title'       => 'PressHelm AI Site Developer',
+				'subtitle'    => \__( 'Your AI developer for WordPress content', $d ),
+				'description' => \__( 'Give your WordPress site its own AI developer. Ask in plain words from Telegram, Claude, or ChatGPT, and it builds pages, posts, products, menus, forms, and SEO on your real site, with approvals and one-tap undo.', $d ),
+				'icon_file'   => 'presshelm-ai.png',
+				'features'    => array( \__( 'Edit your site from Telegram, Claude, or ChatGPT', $d ), \__( 'Pages, products, images, menus, forms & SEO', $d ), \__( 'Undo any change with one tap', $d ) ),
+				'pro_url'     => 'https://presshelmai.com/',
+				'wporg_url'   => 'https://wordpress.org/plugins/presshelm-ai/',
+			),
+			array(
 				'title'       => 'WatchSpire',
 				'subtitle'    => \__( 'Your WordPress early warning system', $d ),
 				'description' => \__( 'Catch silent WordPress failures before they cost you leads or sales. WatchSpire monitors forms, checkout, email delivery, uptime, SSL, and more, then alerts you when something goes wrong.', $d ),

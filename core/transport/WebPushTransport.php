@@ -158,6 +158,11 @@ class WebPushTransport implements TransportInterface {
 	 */
 	private function encrypt_payload( Subscription $subscription, array $payload ) {
 
+		// Apple's push service can show it without the service worker (Safari 18.5+).
+		if ( Declarative::applies( $subscription->endpoint ) ) {
+			$payload = Declarative::wrap( $payload );
+		}
+
 		$json = \wp_json_encode( $payload );
 		if ( false === $json ) {
 			return new \WP_Error(

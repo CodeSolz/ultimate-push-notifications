@@ -163,10 +163,20 @@ class SubscriptionStore {
 				$clauses[] = 'user_id IN (' . \implode( ',', \array_fill( 0, \count( $ids ), '%d' ) ) . ')';
 				$params    = \array_merge( $params, $ids );
 			}
-		} elseif ( ! empty( $audience['user_ids'] ) ) {
-			$ids       = \array_map( 'intval', (array) $audience['user_ids'] );
-			$clauses[] = 'user_id IN (' . \implode( ',', \array_fill( 0, \count( $ids ), '%d' ) ) . ')';
-			$params    = \array_merge( $params, $ids );
+		} elseif ( ! empty( $audience['user_ids'] ) || ! empty( $audience['subscription_ids'] ) ) {
+			// People by account, and/or particular devices (a visitor who asked to hear about replies).
+			$ids  = ! empty( $audience['user_ids'] ) ? \array_map( 'intval', (array) $audience['user_ids'] ) : array();
+			$subs = ! empty( $audience['subscription_ids'] ) ? \array_map( 'intval', (array) $audience['subscription_ids'] ) : array();
+			$or   = array();
+			if ( $ids ) {
+				$or[]   = 'user_id IN (' . \implode( ',', \array_fill( 0, \count( $ids ), '%d' ) ) . ')';
+				$params = \array_merge( $params, $ids );
+			}
+			if ( $subs ) {
+				$or[]   = 'id IN (' . \implode( ',', \array_fill( 0, \count( $subs ), '%d' ) ) . ')';
+				$params = \array_merge( $params, $subs );
+			}
+			$clauses[] = 1 === \count( $or ) ? $or[0] : '(' . \implode( ' OR ', $or ) . ')';
 		} elseif ( 'anonymous' === $who ) {
 			$clauses[] = '(user_id IS NULL OR user_id = 0)';
 		} elseif ( 'logged_in' === $who ) {
@@ -193,6 +203,33 @@ class SubscriptionStore {
 			global $wpdb;
 			$clauses[] = 'locale LIKE %s';
 			$params[]  = $wpdb->esc_like( \preg_replace( '/[^A-Za-z0-9_\-]/', '', $audience['locale'] ) ) . '%';
+		}
+
+		if ( ! empty( $audience['exclude_locales'] ) && \is_array( $audience['exclude_locales'] ) ) {
+			global $wpdb;
+			$not = array();
+			foreach ( \array_slice( $audience['exclude_locales'], 0, 20 ) as $l ) {
+				$l = \preg_replace( '/[^A-Za-z0-9_\-]/', '', (string) $l );
+				if ( '' !== $l ) {
+					$not[]    = 'locale NOT LIKE %s';
+					$params[] = $wpdb->esc_like( $l ) . '%';
+				}
+			}
+			if ( $not ) {
+				// A device whose language is unknown keeps the original.
+				$clauses[] = '( locale IS NULL OR locale = \'\' OR ( ' . \implode( ' AND ', $not ) . ' ) )';
+			}
+		}
+
+		if ( ! empty( $audience['countries'] ) ) {
+			$codes = \array_values( \array_filter( \array_map( function ( $c ) {
+				$c = \strtoupper( (string) $c );
+				return \preg_match( '/^[A-Z]{2}$/', $c ) ? $c : '';
+			}, (array) $audience['countries'] ) ) );
+			if ( $codes ) {
+				$clauses[] = 'country IN (' . \implode( ',', \array_fill( 0, \count( $codes ), '%s' ) ) . ')';
+				$params    = \array_merge( $params, $codes );
+			}
 		}
 
 		if ( ! empty( $audience['seen_within_days'] ) ) {
@@ -301,6 +338,36 @@ class SubscriptionStore {
 	 * @param int $days
 	 * @return int
 	 */
+	/**
+	 * Subscribers carried over from another push service, per service.
+	 *
+	 * @return array<string,int> provider => count
+	 */
+	public static function count_migrated() {
+		global $wpdb;
+		$rows = $wpdb->get_results( 'SELECT migrated_from, COUNT(id) AS n FROM `' . self::table() . "` WHERE migrated_from IS NOT NULL AND migrated_from <> '' GROUP BY migrated_from" );
+		$out  = array();
+		foreach ( \is_array( $rows ) ? $rows : array() as $r ) {
+			$out[ (string) $r->migrated_from ] = (int) $r->n;
+		}
+		return $out;
+	}
+
+	/**
+	 * Subscribers per country (where the host said), largest first.
+	 *
+	 * @return array<string,int>
+	 */
+	public static function count_by_country() {
+		global $wpdb;
+		$rows = $wpdb->get_results( 'SELECT country, COUNT(id) AS n FROM `' . self::table() . "` WHERE country IS NOT NULL AND country <> '' GROUP BY country ORDER BY n DESC LIMIT 250" );
+		$out  = array();
+		foreach ( \is_array( $rows ) ? $rows : array() as $r ) {
+			$out[ (string) $r->country ] = (int) $r->n;
+		}
+		return $out;
+	}
+
 	public static function count_since_days( $days ) {
 		global $wpdb;
 
@@ -340,7 +407,7 @@ class SubscriptionStore {
 			$meta = array( 'user_agent' => (string) $meta );
 		}
 		$meta = \array_merge(
-			array( 'user_agent' => '', 'locale' => '', 'timezone' => '', 'source' => '' ),
+			array( 'user_agent' => '', 'locale' => '', 'timezone' => '', 'source' => '', 'country' => '', 'migrated_from' => '' ),
 			$meta
 		);
 		global $wpdb;
@@ -387,11 +454,25 @@ class SubscriptionStore {
 			'timezone'     => self::clip( \preg_replace( '/[^A-Za-z0-9_\/\-+]/', '', (string) $meta['timezone'] ), 64 ),
 			'last_seen_on' => $now,
 		);
+		// Where they are now (people travel); only when the host said.
+		$country = \strtoupper( (string) $meta['country'] );
+		if ( \preg_match( '/^[A-Z]{2}$/', $country ) ) {
+			$data['country'] = $country;
+		}
+		$migrated = \preg_replace( '/[^a-z0-9_\-]/', '', \strtolower( (string) $meta['migrated_from'] ) );
 
 		$existing = self::find_by_endpoint( $endpoint );
 
 		if ( $existing ) {
+			if ( '' !== $migrated && empty( $existing->migrated_from ) ) {
+				$data['migrated_from'] = \substr( $migrated, 0, 20 );
+			}
 			$updated = $wpdb->update( self::table(), $data, array( 'id' => $existing->id ) );
+			if ( false === $updated && ( isset( $data['country'] ) || isset( $data['migrated_from'] ) ) ) {
+				// A schema upgrade the host refused: save without the 1.7 columns rather than not at all.
+				unset( $data['country'], $data['migrated_from'] );
+				$updated = $wpdb->update( self::table(), $data, array( 'id' => $existing->id ) );
+			}
 
 			if ( false === $updated ) {
 				return self::db_error();
@@ -407,8 +488,17 @@ class SubscriptionStore {
 		$data['registered_on']  = $now;
 		$data['consent_on']     = $now;
 		$data['consent_source'] = self::clip( \esc_url_raw( (string) $meta['source'] ), 500 );
+		if ( '' !== $migrated ) {
+			// They allowed notifications for another service; the switch carried that consent over.
+			$data['migrated_from'] = \substr( $migrated, 0, 20 );
+		}
 
-		if ( false === $wpdb->insert( self::table(), $data ) ) {
+		$inserted = $wpdb->insert( self::table(), $data );
+		if ( false === $inserted && ( isset( $data['country'] ) || isset( $data['migrated_from'] ) ) ) {
+			unset( $data['country'], $data['migrated_from'] );
+			$inserted = $wpdb->insert( self::table(), $data );
+		}
+		if ( false === $inserted ) {
 			return self::db_error();
 		}
 
@@ -469,7 +559,12 @@ class SubscriptionStore {
 
 		$data['registered_on'] = $now;
 
-		if ( false === $wpdb->insert( self::table(), $data ) ) {
+		$inserted = $wpdb->insert( self::table(), $data );
+		if ( false === $inserted && ( isset( $data['country'] ) || isset( $data['migrated_from'] ) ) ) {
+			unset( $data['country'], $data['migrated_from'] );
+			$inserted = $wpdb->insert( self::table(), $data );
+		}
+		if ( false === $inserted ) {
 			return self::db_error();
 		}
 

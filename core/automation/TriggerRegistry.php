@@ -5,6 +5,8 @@ use UltimatePushNotifications\automation\triggers\WooCommerceTriggers;
 use UltimatePushNotifications\automation\triggers\BuddyPressTriggers;
 use UltimatePushNotifications\automation\triggers\ContactForm7Triggers;
 use UltimatePushNotifications\automation\triggers\MembershipTriggers;
+use UltimatePushNotifications\automation\triggers\FormsTriggers;
+use UltimatePushNotifications\automation\triggers\CommunityTriggers;
 
 /**
  * Every trigger the site could automate on.
@@ -35,7 +37,9 @@ class TriggerRegistry {
 			WooCommerceTriggers::definitions(),
 			BuddyPressTriggers::definitions(),
 			ContactForm7Triggers::definitions(),
-			MembershipTriggers::definitions()
+			FormsTriggers::definitions(),
+			MembershipTriggers::definitions(),
+			CommunityTriggers::definitions()
 		);
 
 		/**

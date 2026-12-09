@@ -68,6 +68,9 @@ class Subscriptions {
 			'locale'     => isset( $user_input['locale'] ) ? \sanitize_text_field( $user_input['locale'] ) : '',
 			'timezone'   => isset( $user_input['timezone'] ) ? \sanitize_text_field( $user_input['timezone'] ) : '',
 			'source'     => isset( $user_input['source'] ) ? \esc_url_raw( \wp_unslash( $user_input['source'] ) ) : '',
+			'country'    => \UltimatePushNotifications\transport\Geo::country(),
+			// Moved over from another push service (the browser had already allowed notifications).
+			'migrated_from' => isset( $user_input['migrated_from'] ) ? \UltimatePushNotifications\optin\Migration::provider_key( (string) $user_input['migrated_from'] ) : '',
 		);
 
 		// Only record a source on this site: a spoofed off-site URL is not consent evidence.
@@ -124,6 +127,13 @@ class Subscriptions {
 		}
 
 		SubscriptionStore::delete( $subscription->id );
+
+		/**
+		 * Someone turned notifications off on this device.
+		 *
+		 * @param object $subscription the row, as it was
+		 */
+		\do_action( 'upn_subscription_removed', $subscription );
 
 		return $this->respond( true, __( 'Done', 'ultimate-push-notifications' ), __( 'This device will no longer receive notifications.', 'ultimate-push-notifications' ) );
 	}

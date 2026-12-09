@@ -325,6 +325,11 @@ class SendNotifications {
 			}
 		}
 
+		// Only meaningful with a tag: it updates the notification in place without alerting again.
+		if ( ! empty( $fields['quiet'] ) && ! empty( $payload['tag'] ) ) {
+			$payload['quiet'] = 1;
+		}
+
 		if ( ! empty( $fields['actions'] ) && \is_array( $fields['actions'] ) ) {
 			$payload['actions'] = array();
 			foreach ( \array_slice( \array_values( $fields['actions'] ), 0, 2 ) as $i => $a ) {

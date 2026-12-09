@@ -46,6 +46,15 @@ class Event {
 	 */
 	public $people = array();
 
+	/**
+	 * Devices an event-specific audience reaches without an account: name =>
+	 * subscription ids (a visitor who ticked "notify me of replies"). They
+	 * join the same-named entry in $people.
+	 *
+	 * @var array<string,int[]>
+	 */
+	public $subscriptions = array();
+
 	/** @var int The user whose action caused the event; left out unless the rule says otherwise. */
 	public $actor = 0;
 
@@ -65,7 +74,7 @@ class Event {
 	public function __construct( $trigger, array $args = array() ) {
 		$this->trigger = (string) $trigger;
 
-		foreach ( array( 'params', 'context', 'people', 'actor', 'key', 'url', 'image' ) as $prop ) {
+		foreach ( array( 'params', 'context', 'people', 'subscriptions', 'actor', 'key', 'url', 'image' ) as $prop ) {
 			if ( \array_key_exists( $prop, $args ) ) {
 				$this->{$prop} = $args[ $prop ];
 			}
@@ -90,6 +99,18 @@ class Event {
 		}
 		$ids = \array_map( 'intval', (array) $this->people[ $name ] );
 		$ids = \array_filter( $ids, function ( $id ) { return $id > 0; } );
+		return \array_values( \array_unique( $ids ) );
+	}
+
+	/**
+	 * @param string $name
+	 * @return int[] subscription ids the named audience reaches without an account
+	 */
+	public function subscriptions( $name ) {
+		if ( empty( $this->subscriptions[ $name ] ) ) {
+			return array();
+		}
+		$ids = \array_filter( \array_map( 'intval', (array) $this->subscriptions[ $name ] ), function ( $id ) { return $id > 0; } );
 		return \array_values( \array_unique( $ids ) );
 	}
 

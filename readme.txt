@@ -2,8 +2,8 @@
 Contributors: CodeSolz, m.tuhin
 Tags: push notifications, web push, woocommerce push notifications, buddypress notifications, desktop notifications, mobile push, subscribers, automation, real-time notifications, vapid
 Requires at least: 5.0
-Tested up to: 7.1
-Stable tag: 1.6.3
+Tested up to: 7.2
+Stable tag: 1.7.2
 Requires PHP: 7.4
 WC requires at least: 4.0
 WC tested up to: 11.0
@@ -53,26 +53,38 @@ Instead of paying for SMS alerts or high-volume email plans, this plugin lets yo
 - Rich notifications: **show images** inside the push popup
 - Click-to-navigate: clicking a notification opens the right page automatically
 - Auto-cleanup: invalid / expired device tokens are **removed automatically** — no stale bloat
+- **Declarative Web Push for Safari** (macOS 15.5+, iOS 18.5+) — notifications still arrive when Apple's background script does not wake in time
+- **App badge** — unread count on the icon of an installed Home Screen app
+- **Notification inbox** — the bell opens the latest notifications sent to everyone, with an unread count, so a missed one is still there (also as an `[upn_inbox]` shortcode)
+- **Chat button** — a floating WhatsApp, Telegram, Messenger, call, SMS or email button with office hours, page and device rules, and click counts. Free, and it works even without push
+- **Switching from OneSignal, PushEngage, Webpushr, iZooto, PushAlert, Perfecty, Gravitec or Firebase?** Your existing subscribers move over silently on their next visit — no new permission prompt
 
 **Subscribers — Unlimited, Yours**
 - Visitors subscribe without an account; members subscribe with theirs. No cap, in any tier, ever
-- **Soft-ask prompt**: your own dismissible bar asks first — after N seconds, page views or scroll depth — and only hands off to the browser's one-shot permission prompt when the visitor clicks Allow
+- **Soft-ask prompt**: your own dismissible bar or modal asks first — after N seconds, page views or scroll depth — and only hands off to the browser's one-shot permission prompt when the visitor clicks Allow
+- **Opt-in funnel**: prompt shown → Allow → subscribed / blocked, with desktop and mobile subscribe rates
+- **"Why?" on unsubscribe**: one tap to say too many, not relevant or just for now — counted, never linked to a person
 - Floating bell, `[upn_subscribe]` shortcode, a **Push Subscribe Button** block, or any element with `data-upn-subscribe`
 - Subscriber list shows browser, OS, device, locale, time zone, last seen, last delivery and consent — with Logged-in / Visitors / Web Push views
 - Privacy tools: subscriptions and preferences are exported and erased with the account (WordPress Privacy → Export / Erase)
 
 **Compose & Send**
 - Write a notification, pick an audience — everyone, visitors, members, roles, device type, active in the last N days — see the live recipient count, send it to your own device first, then send
+- **Live preview** of how it looks on Windows, macOS, Android and iPhone, with warnings before a title gets cut off — and an **emoji picker**
+- **Push this post** from the block or classic editor: send on publish (even where push-on-publish is off), skip it, write a custom title and message, or "Send now" for a published post
+- **UTM tags** on your links, so Google Analytics, Matomo or Plausible show push as its own source
+- **Dashboard widget** with subscribers, the week's clicks and click-through, and the opt-in rate
 - **Merge tags** — `{site_name}`, `{post_title}`, `{user_name}`, `{first_name}` and more, plus event tags in automations
 - Rich payload: icon, large image, click URL; **click tracking** with click-through rate on the Health page
 
 **Automations**
 - **Push on publish** — new posts (or any post type) go to your subscribers automatically, with the featured image
 - **Event automations** — trigger → audience → message. Free runs three at a time:
-  - WordPress: new user registers, comment posted
+  - WordPress: new user registers, comment posted, **reply to a comment** (commenters can tick "Notify me of replies by push" — no account needed)
   - WooCommerce: new order, order status changes (filter by status), payment received, added to cart, low stock, out of stock
   - BuddyPress: friend request, friend accepted, private message, member update (to their friends), reply to an update, group update (to the group), member joins a group (to its admins)
-  - Contact Form 7: form submitted — every field is a merge tag, `{field_your_email}`, whatever the form's field names
+  - Shops, donations, forums, jobs and CRM: **Easy Digital Downloads** purchases, **GiveWP** donations, **bbPress** replies and new topics, **WP Job Manager** new jobs, **FluentCRM** tags
+  - Forms: **Contact Form 7, WPForms, Gravity Forms, Fluent Forms, Formidable Forms, Ninja Forms and Elementor Pro forms** — form submitted, every field a merge tag (`{field_your_email}`, `{field_email}`…), whatever the field names
 - Each automation chooses **who**: store staff by role, the product's author (vendor), the customer, the message recipients, the group's members… The person who caused the event is left out unless you say otherwise
 - Members turn any automation off for themselves under **Set Notifications** (and in their BuddyPress profile)
 
@@ -87,10 +99,15 @@ Instead of paying for SMS alerts or high-volume email plans, this plugin lets yo
 
 The free plugin sends. **[Ultimate Push Notifications Pro](https://codesolz.net/our-products/wordpress-plugin/ultimate-push-notifications/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=pro-section)** reaches people push cannot, sends to the right people at the right moment, and tells you what each notification earned. Same unlimited subscribers, a flat licence fee, and still no account with anyone for push.
 
+**Journeys — a visual builder**
+- Draw a path for each person: a trigger (they subscribe, they buy, a form, a webhook…), then **send** (push, SMS, WhatsApp, Telegram or email), **wait**, and **"did they click / buy?"** with yes and no branches. Each step shows how many people reached it; anyone who buys leaves the journey, counted as converted.
+
 **Reach them where push cannot**
 - **SMS, WhatsApp and Telegram for your customers** — they opt in at checkout ("send me updates about this order by SMS") or in their account, and automations and broadcasts reach them there too, always or only when push cannot. STOP always works.
 - **SMS through your own Android phone** with [httpSMS](https://httpsms.com/) — your SIM is the gateway, no per-message SMS provider. WhatsApp through Meta's Cloud API, Telegram through your own bot.
-- **Carriers for your team** — mirror an order alert to email, Slack, Discord, Telegram, SMS or WhatsApp, or send it there only when push has nobody to reach.
+- **Two-way inbox** — customers' replies on SMS, WhatsApp and Telegram land in one conversation per number, answered from your dashboard.
+- **Order follow-ups** — a review request after delivery, a "pay again" link when a payment fails, a shipping update with the tracking link, **cash-on-delivery confirmation by SMS or WhatsApp** ("reply YES to confirm"), and wishlist price drops.
+- **Alerts for you and your team** — each admin picks the events they want (a sale, a form, low stock…) on their own Telegram, WhatsApp, SMS, email or push; plus carriers to email, Slack and Discord.
 
 **Send to the right people, at the right time**
 - **Segments** — saved filters over subscribers and WooCommerce data (bought a category, spent over an amount, lapsed buyers), with seven built-in cohorts
@@ -99,7 +116,10 @@ The free plugin sends. **[Ultimate Push Notifications Pro](https://codesolz.net/
 - **Unlimited automations** with conditions, and **digests** ("5 new comments", not five alerts)
 - **Store automations** — abandoned cart and browse reminders, back in stock and price drop alerts, per shopper
 - **Welcome series** — a short sequence for every new subscriber
-- **Delivery rules** — quiet hours and frequency caps; a **preference centre** where subscribers mute categories or pause instead of unsubscribing
+- **Engagement** — win back quiet subscribers, a daily or weekly post digest, a weekly **"For you"** pick per reader, RSS to push, a thank-you coupon for subscribing, "Remind me" and "Follow this author / category / forum" buttons, segments by country and by what people read, and **35 ready-made automations**
+- **On-site messages** — banners and pop-ups for the right visitors: a sale for subscribers who never click, an invitation on the third visit
+- **Live notifications** — one notification updated in place for an order's progress, a score or an auction
+- **Delivery rules** — quiet hours and frequency caps; a **preference centre** where subscribers mute categories or pause instead of unsubscribing; **editorial approval** for contributors' sends
 
 **Know what it earned**
 - **Revenue attribution** — WooCommerce orders credited to the notification that was clicked, net of refunds; **Goals** for sites that are not stores
@@ -109,7 +129,9 @@ The free plugin sends. **[Ultimate Push Notifications Pro](https://codesolz.net/
 **For agencies and teams**
 - **Roles** — compose, automations, segments and analytics per role, without making anyone an administrator
 - **White label**, **export / import** between sites, a **multisite** screen, a **REST API** and **WP-CLI**
-- **AI assistant** with your own key (OpenAI, Anthropic, Gemini, Groq, Mistral, Ollama and more) — copy drafts, plain-language health explanations, segment ideas
+- **Integrations** — inbound webhooks for Zapier, Make, n8n or your CRM (every JSON field a merge tag), outbound webhooks on subscribe / click / unsubscribe, and **Google Analytics 4** events from the server
+- **Ready for AI agents** — abilities on the WordPress Abilities API, so Claude, ChatGPT or any MCP client can count an audience, build a segment or send a campaign
+- **AI assistant** with your own key (OpenAI, Anthropic, Gemini, Groq, Mistral, Ollama and more) — copy drafts, **predicted click-through** from your own history with a rewrite for more clicks, **translation into each subscriber's language**, 2:1 notification images, plain-language health explanations
 
 Every Pro feature is already marked in the free plugin where it would live, with this site's own numbers where the free plugin knows them — so you can see what it would do before you decide.
 
@@ -191,8 +213,18 @@ Full step-by-step documentation:
 **BuddyPress automations**
 - `{initiator_name}` `{friend_name}` `{sender_name}` `{message_subject}` `{message_excerpt}` `{thread_url}` `{member_name}` `{activity_excerpt}` `{activity_url}` `{commenter_name}` `{comment_excerpt}` `{group_name}` `{group_url}` `{requests_url}` `{profile_url}`
 
-**Contact Form 7 automations**
-- `{form_title}` `{form_summary}` `{form_url}` and every field as `{field_<name>}` — e.g. `{field_your_email}` for a field named `your-email`
+**Form automations** (Contact Form 7, WPForms, Gravity Forms, Fluent Forms, Formidable, Ninja Forms, Elementor)
+- `{form_title}` `{form_summary}` `{form_url}` and every field as `{field_<name>}` — e.g. `{field_your_email}` for a CF7 field named `your-email`, `{field_email}` for a field labelled "Email"
+
+**Comment replies**
+- `{comment_author}` `{comment_excerpt}` `{parent_excerpt}` `{comment_url}` `{post_title}`
+
+**Shops, donations, forums, jobs, CRM**
+- Easy Digital Downloads: `{payment_id}` `{payment_total}` `{customer_name}` `{download_names}` `{payment_url}`
+- GiveWP: `{donation_amount}` `{donor_name}` `{form_title}` `{donation_url}`
+- bbPress: `{reply_author}` `{reply_excerpt}` `{reply_url}` `{topic_author}` `{topic_title}` `{topic_excerpt}` `{topic_url}` `{forum_title}`
+- WP Job Manager: `{job_title}` `{company_name}` `{job_location}` `{job_url}`
+- FluentCRM: `{contact_name}` `{contact_email}` `{tag_names}`
 
 The automation editor lists the tags each trigger provides. Add your own with the `upn_merge_tags` filter.
 
@@ -264,9 +296,17 @@ When a push service answers 404 or 410 the device is removed automatically and t
 
 Whoever each automation says. "New order" typically goes to administrators and shop managers; "Order status changes" with status *completed* typically goes to the customer; "Payment received" can go to the products' authors so vendors on a multi-author store hear about their own sales. Every audience is explicit — nothing is hard-wired to the product author any more.
 
+= I use OneSignal (or PushEngage, Webpushr…). Do my subscribers have to subscribe again? =
+
+No. Turn on **Settings → General → Switching from another push service**, then deactivate the old plugin. Each subscribed visitor is moved over silently on their next visit — the browser's permission carries over, so there is no new prompt. The same screen counts how many have moved.
+
+= Can I use the chat button without push notifications? =
+
+Yes. The chat button (Subscribe Prompt → Chat Button) is independent: it opens WhatsApp, Telegram, Messenger, a call, an SMS or an email, with office hours and page rules, whether or not push is set up.
+
 = What does Pro add? =
 
-Customer notifications by SMS (through your own Android phone with httpSMS), WhatsApp and Telegram; alerts for your team by email, Slack, Discord, Telegram, SMS or WhatsApp; segments, scheduling, A/B tests, unlimited automations with conditions, abandoned-cart and back-in-stock alerts, quiet hours and frequency caps, revenue attribution, unlimited history and reports, a daily health monitor, roles, white label and an AI assistant with your own key — all on the same unlimited-subscriber, flat-fee terms. The free plugin shows where each of these lives; none of it is needed to send. [See the full list](https://codesolz.net/our-products/wordpress-plugin/ultimate-push-notifications/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=faq).
+A visual journey builder; customer notifications by SMS (through your own Android phone with httpSMS), WhatsApp and Telegram, with a two-way inbox and cash-on-delivery confirmation; alerts for you and your team on Telegram, WhatsApp, SMS, email, Slack or Discord; segments, scheduling, A/B tests, unlimited automations with conditions, abandoned-cart and back-in-stock alerts, quiet hours and frequency caps, revenue attribution, unlimited history and reports, webhooks and GA4, a daily health monitor, roles, editorial approval, white label and an AI assistant with your own key — all on the same unlimited-subscriber, flat-fee terms. The free plugin shows where each of these lives; none of it is needed to send. [See the full list](https://codesolz.net/our-products/wordpress-plugin/ultimate-push-notifications/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=faq).
 
 = Does Pro need a third-party account? =
 
@@ -290,12 +330,33 @@ No. All device tokens and user preferences are stored in your WordPress database
 
 == Changelog ==
 
+= Version: 1.7.2 ( December 10, 2026 ) =
+* **Compatibility:** Tested with WordPress 7.2. No WordPress function or hook that 7.2 marks as deprecated is in use.
+* **Improvement:** The Push Subscribe Button block now uses block API version 3. WordPress 7 no longer flags it as outdated in the editor, and you can select and style it like a core block.
+* **Improvement:** The "Push notification" panel in the post editor and the block's label settings use WordPress's current field sizes, so the browser console no longer shows deprecation warnings for them.
+* **Fix:** The plugin header now gives the same minimum WordPress version (5.0) as readme.txt.
+
+= Version: 1.7.1 ( November 19, 2026 ) =
+* **Improvement:** Improved plugin stability and overall performance
+* **Improvement:** Various code improvements and cleanup
+
+= Version: 1.7.0 ( October 26, 2026 ) =
+* **New:** Notification inbox — the bell shows the latest notifications with an unread count, plus an `[upn_inbox]` shortcode.
+* **New:** Chat button — WhatsApp, Telegram, Messenger, call, SMS or email, with office hours, page and device rules and click counts. Works without push.
+* **New:** Switch from OneSignal, PushEngage, Webpushr, iZooto, PushAlert, Perfecty, Gravitec or Firebase without asking subscribers again.
+* **New:** "Push this post" panel in the block and classic editor; live preview for Windows, macOS, Android and iPhone; emoji picker.
+* **New:** Prompt as a bar or a modal; opt-in funnel; one-tap "why?" when someone unsubscribes.
+* **New:** Comment-reply notifications, also for visitors without an account.
+* **New:** 12 more automation triggers (42 in all): WPForms, Gravity Forms, Fluent Forms, Formidable, Ninja Forms, Elementor forms, Easy Digital Downloads, GiveWP, bbPress (replies, new topics), WP Job Manager, FluentCRM.
+* **New:** UTM tags on your links, Declarative Web Push for Safari, an app badge, a dashboard widget, a subscriber's country from your host's headers, and Settings → General.
+* **Developer:** `upn_pre_send`, `upn_automation_listen`, `upn_autopush_audience`, `upn_subscription_removed`, the `exclude_locales` audience key, quiet (in-place) updates with a tag. Database 1.7.0 adds `country` and `migrated_from` to the devices table.
+
 = Version: 1.6.3 ( September 25, 2026 ) =
-* "Improvement:" Improved plugin stability and overall performance
-* "Improvement:" Improved compatibility with the latest WordPress and WooCommerce versions
-* "Fix:" Fixed minor issues and edge cases affecting plugin functionality
-* "Fix:" Fixed compatibility issues with certain WordPress configurations
-* "Improvement:" Various code improvements and cleanup
+* **Improvement:** Improved plugin stability and overall performance
+* **Improvement:** Improved compatibility with the latest WordPress and WooCommerce versions
+* **Fix:** Fixed minor issues and edge cases affecting plugin functionality
+* **Fix:** Fixed compatibility issues with certain WordPress configurations
+* **Improvement:** Various code improvements and cleanup
 
 = Version: 1.6.2 ( September 16, 2026 ) =
 * **New:** 13 more automation triggers (29 in all): post or product published / updated; WooCommerce price drop and back in stock; BuddyBoss / BuddyPress Follow new follower and "someone you follow published"; and a Membership group for Paid Memberships Pro, MemberPress, Restrict Content Pro, WooCommerce Memberships, Ultimate Member and LearnDash — each shown only while its plugin is active, with the member as the audience and the plan, level or course as merge tags.
@@ -305,6 +366,7 @@ No. All device tokens and user preferences are stored in your WordPress database
 * **Pro:** Each new trigger names, right in the rule editor, the Pro step that completes it — per-shopper price and stock alerts, conditions, digests, frequency caps, carriers, goals, a welcome series. The free plugin makes the first send; Pro finishes the workflow.
 * **Fixed:** WooCommerce no longer flags the plugin as incompatible with High-Performance Order Storage or block checkout — compatibility is declared; orders were only ever read through WooCommerce's own APIs. The top-level menu entry could fatal if opened directly (its callback was a leftover from another product); it now opens the first screen you may see.
 * **Developer:** `admin\builders\Layout`, `admin\builders\Screens` (`upn_admin_groups`), `Trigger::next()`, `pwa\Manifest` (`upn_pwa_manifest`, `upn_pwa_deferred`), `UPN_WebPush.needsInstall`; entitlement keys `network`, `commerce`, `pwa.install`, `ai.segments`, `risk`.
+
 = Version: 1.6.1 ( September 14, 2026 ) =
 * **New:** Each delivery can be held for later or left out per subscriber just before it goes out — the seam quiet hours, frequency caps and digests are built on. Held deliveries wait in the queue without counting as a failed attempt; test and preview sends are never held. Recipients held back are shown apart from failures on the Health page.
 * **Changed:** the service worker's click beacon now sends same-origin credentials, so a first-party cookie can be set from it (used by Pro to credit a later WooCommerce order to the notification that was clicked).

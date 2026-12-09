@@ -155,6 +155,7 @@ class Upn_ServiceWorker {
 			'saveMethod' => 'admin\functions\Subscriptions@save',
 			'home'      => \home_url( '/' ),
 			'clickUrl'  => self::click_url(),
+			'badge'     => (bool) \UltimatePushNotifications\settings\General::get( 'badge' ),
 		);
 
 		$json = \wp_json_encode( $config );
@@ -187,6 +188,21 @@ function reportSubscription(subscription) {
 	return fetch(UPN.ajaxUrl, { method: 'POST', credentials: 'include', body: body }).catch(function () {});
 }
 
+/*
+ * The app badge: the number of notifications still on screen, on the icon of
+ * an installed (Home Screen) app. Browsers without the Badging API skip it.
+ */
+function updateBadge() {
+	if (!UPN.badge || !self.navigator || typeof self.navigator.setAppBadge !== 'function') { return Promise.resolve(); }
+	return self.registration.getNotifications().then(function (list) {
+		return list.length ? self.navigator.setAppBadge(list.length) : self.navigator.clearAppBadge();
+	}).catch(function () {});
+}
+
+self.addEventListener('notificationclose', function (event) {
+	event.waitUntil(updateBadge());
+});
+
 self.addEventListener('install', function () {
 	self.skipWaiting();
 });
@@ -209,7 +225,8 @@ self.addEventListener('push', function (event) {
 	if (data.icon)  { options.icon  = data.icon; }
 	if (data.image) { options.image = data.image; }
 	if (data.badge) { options.badge = data.badge; }
-	if (data.tag)   { options.tag   = data.tag; options.renotify = true; }
+	// A tag replaces the notification already showing; "quiet" (a live update) does so without alerting again.
+	if (data.tag)   { options.tag   = data.tag; options.renotify = !data.quiet; }
 	if (Array.isArray(data.actions) && data.actions.length) {
 		// Buttons: the browser shows at most two. Their URLs ride along in data so a click can route.
 		options.actions = data.actions.slice(0, 2).map(function (a) { return { action: a.action, title: a.title }; });
@@ -217,7 +234,7 @@ self.addEventListener('push', function (event) {
 		data.actions.slice(0, 2).forEach(function (a) { options.data.actions[a.action] = a.url; });
 	}
 
-	event.waitUntil(self.registration.showNotification(title, options));
+	event.waitUntil(self.registration.showNotification(title, options).then(updateBadge));
 });
 
 self.addEventListener('notificationclick', function (event) {
@@ -247,7 +264,7 @@ self.addEventListener('notificationclick', function (event) {
 				if (list[i].url === url && 'focus' in list[i]) { return list[i].focus(); }
 			}
 			return self.clients.openWindow(url);
-		})
+		}).then(updateBadge, updateBadge)
 	);
 });
 

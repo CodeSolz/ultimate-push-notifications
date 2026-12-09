@@ -1,6 +1,47 @@
-### Unreleased ###
+### Version: 1.7.2 ( December 10, 2026 ) ###
 
-**New**
+- **Compatibility:** Tested with WordPress 7.2. No WordPress function or hook that 7.2 marks as deprecated is in use.
+- **Improvement:** The Push Subscribe Button block now uses block API version 3. WordPress 7 no longer flags it as outdated in the editor, and you can select and style it like a core block.
+- **Improvement:** The "Push notification" panel in the post editor and the block's label settings use WordPress's current field sizes, so the browser console no longer shows deprecation warnings for them.
+- **Fix:** The plugin header now gives the same minimum WordPress version (5.0) as readme.txt.
+
+### Version: 1.7.1 ( November 19, 2026 ) ###
+
+- **Improvement:** Improved plugin stability and overall performance
+- **Improvement:** Various code improvements and cleanup
+
+### Version: 1.7.0 ( October 26, 2026 ) ###
+
+**New (1.7 — growth release)**
+- **Push this post from the editor.** A "Push notification" panel in the block editor's sidebar (and a box in the classic editor) on every public post type: follow the push-on-publish setting, send even where it is off, or never; a custom title and message (merge tags work); and "Send now" / "Send again" for a published post. The decision now waits for `wp_after_insert_post` (WordPress 5.6+), so the panel's choices — saved after the status change — are always honoured. Post meta `_upn_push_mode`, `_upn_push_title`, `_upn_push_body`; filter `upn_editor_post_types`.
+- **Notification preview.** Compose shows the notification as Windows, macOS, Android and iPhone draw it, updated as you type, with warnings when the title or message will be cut and when a platform drops the large image. An emoji picker sits next to Title and Message.
+- **UTM tags** on this site's links in every Compose, automation and push-on-publish send (`utm_source=push&utm_medium=web-push&utm_campaign={type}`, all editable; `{date}` too). Other sites' links and links already carrying UTM tags are left alone. Filter `upn_utm_params`.
+- **Prompt styles.** The soft-ask can be a bar or a centred modal (Escape or a click outside = "not now"); a slide-in card, a full-screen overlay and exit intent arrive with Pro (`optin.styles`).
+- **Opt-in funnel.** Prompt shown → Allow clicked → subscribed / blocked, and "not now", for the last 30 days with desktop and mobile subscribe rates — on Subscribe Prompt and Health. Counted once per browser per day; counts only.
+- **"Why are you turning notifications off?"** One tap after someone unsubscribes from the bell or a button — too many, not relevant, just for now, something else — charted on Health, never linked to a person.
+- **Comment replies.** New trigger *Reply to a comment*: the author of the comment replied to is told — signed in, or on the browser where they ticked "Notify me of replies by push" on the comment form (shown while a reply automation is live; works without an account). Audiences can now name devices as well as accounts (`Event::$subscriptions`, `subscription_ids` in the store).
+- **Six more form plugins.** WPForms, Gravity Forms, Fluent Forms, Formidable Forms, Ninja Forms and Elementor Pro forms as triggers, each like Contact Form 7: every field a merge tag by its label, a one-line-per-field summary, the form's name; shown only while the plugin is active; one notification per entry even if a plugin fires twice. 36 triggers in all.
+- **Declarative Web Push for Safari** (macOS 15.5+, iOS 18.5+): the notification travels in a form Safari can show on its own, so it still appears if the service worker does not wake in time — the usual reason Apple drops subscriptions. Mutable, so the worker still builds it (click tracking, buttons) where it runs. Apple endpoints only; other browsers unchanged.
+- **App badge.** The number of unread notifications on the icon of an installed Home Screen app.
+- **Dashboard widget.** Subscribers (and this week's new ones), the week's deliveries, clicks, click-through and opt-in rate, with Compose / Health / Subscribe prompt buttons.
+- **Notification inbox.** The bell, once someone is subscribed, opens the last notifications sent to everyone, with an unread count on the bell. There is also an `[upn_inbox]` shortcode. It covers Compose, push on publish, scheduled sends, digests and RSS, and only what went to everyone: a notification for a role, a person, a segment or a country never appears. 30 days, up to 30 items; an admin can remove one from Settings → General. Read from `upn/v1/inbox` without cookies, cached for a minute. Filter `upn_inbox_item`.
+- **Switching from another push service.** Turn it on and visitors already subscribed through OneSignal, PushEngage, Webpushr, iZooto, PushAlert, Perfecty Push, Gravitec or Firebase are moved over silently on their next visit. The browser's permission carries over, so there is no prompt. The old service worker is removed, and Settings → General counts who has moved. Once per browser. Filter `upn_migration_providers`.
+- **Chat button** (Subscribe Prompt → Chat Button). A floating button that opens WhatsApp, Telegram, Messenger, a phone call, an SMS, an email or any link. One channel opens straight away; up to six show as a small list. It can carry a first message, and it moves above the push bell when they share a corner. Office hours run in the site's time zone and are checked in the browser, so cached pages stay right; outside them the button hides or shows a note. You can limit it to phones or to computers, leave pages out (`/checkout/*`), and see clicks per channel for the last 30 days. It needs no push setup and loads its own small script only where it shows.
+- **Six more triggers (42 in all)**, each shown only while its plugin is active:
+  - **Easy Digital Downloads:** purchase completed (to the buyer or the downloads' authors).
+  - **GiveWP:** donation received.
+  - **bbPress:** reply to a topic (to its author or subscribers), and a new topic in a forum (to its subscribers).
+  - **WP Job Manager:** job published, filterable by job type, to everyone or the employer.
+  - **FluentCRM:** contact tagged, filterable by tag.
+- **Compose shows an extension's own result** (`title` / `message` in what a send returns), e.g. "Sent for approval".
+- **`upn_subscription_removed`:** fires when someone turns notifications off on a device.
+- **`upn_automation_listen`:** extensions can have the automation engine listen to more triggers (Pro's journeys start on them through `upn_automation_event`).
+- **Seams for sending by language:** `upn_pre_send` (take a send over, e.g. split it), the `exclude_locales` audience key (a device whose language is unknown stays in), and `upn_autopush_audience`.
+- **Quiet updates:** a send with a `tag` and `quiet` replaces the notification already showing without a sound or vibration (`renotify` off). It is the base for Pro's live notifications.
+- **Inbox for Pro:** pinned notifications stay at the top and never age out (`inbox.pin`). A send's category is shown by name, with tabs once there are two; extensions name it through `upn_inbox_item`, which now also receives the send's extra fields.
+- **Subscribe prompt by country (Pro, `optin.styles`):** "ask only visitors from" or "everyone except" a list of countries. Pages are cached, so the browser asks the uncached `upn/v1/country` once per session. An unknown country counts as not listed.
+- **Country.** Each subscription records its country from the hosting's own header (Cloudflare, CloudFront, Google, Vercel, a GeoIP module). There is no IP lookup and no third party. Audiences can target `countries`. Filter `upn_visitor_country`. Database 1.7.0 adds `country` and `migrated_from` to the devices table.
+- **Settings → General** for all of the above: UTM tags and values, Declarative Web Push, the badge, the unsubscribe question, comment replies, the dashboard widget.
 - **Upgrade to Pro:** an entry at the end of the UPush Notifier menu and a first link on the Plugins screen ("Upgrade to Pro"), plus "Pro features" under the plugin's description — each opens the product page in a new tab, tagged with where it was clicked, and all of them go away when Pro is active. `pro\Upgrade`, filters `upn_pro_active`, `upn_upgrade_url` (now also given the source) and `upn_row_meta`.
 - **readme:** what Pro adds, in one section — SMS / WhatsApp / Telegram for customers, carriers for the team, segments, scheduling, A/B, store automations, attribution, reports and the rest — with links to the product page. The GitHub README describes the current (Web Push) plugin instead of the Firebase one.
 - **Seams for Pro's customer channels:** `upn_automation_unreached` (a rule applied but push had nobody — a guest's order) and a public `Engine::render()`; WooCommerce order events carry the order's id in their context and a `{customer_phone}` merge tag; entitlement key `channels`.

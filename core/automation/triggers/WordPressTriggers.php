@@ -27,6 +27,79 @@ class WordPressTriggers {
 			self::post_updated(),
 			self::user_register(),
 			self::comment_posted(),
+			self::comment_reply(),
+		);
+	}
+
+	/**
+	 * A reply to someone's comment: tell the person replied to — by their
+	 * account, or by the device they ticked "notify me of replies" on.
+	 */
+	private static function comment_reply() {
+		return array(
+			'key'         => 'wp.comment_reply',
+			'label'       => \__( 'Reply to a comment', 'ultimate-push-notifications' ),
+			'group'       => 'WordPress',
+			'description' => \__( 'Someone replies to a comment. The comment\'s author hears about it — signed in, or on the browser where they ticked "Notify me of replies".', 'ultimate-push-notifications' ),
+			'hooks'       => array( 'comment_post' => 3, 'comment_unapproved_to_approved' => 1 ),
+			'params'      => array(),
+			'people'      => array(
+				'parent_author' => \__( 'The author of the comment replied to', 'ultimate-push-notifications' ),
+			),
+			'tags'        => array(
+				'comment_author'  => \__( 'Who replied', 'ultimate-push-notifications' ),
+				'comment_excerpt' => \__( 'The reply', 'ultimate-push-notifications' ),
+				'parent_excerpt'  => \__( 'The comment replied to', 'ultimate-push-notifications' ),
+				'comment_url'     => \__( 'Link to the reply', 'ultimate-push-notifications' ),
+				'post_title'      => \__( 'Post title', 'ultimate-push-notifications' ),
+			),
+			'defaults'    => array(
+				'audience' => 'parent_author',
+				'title'    => \__( '{comment_author} replied to your comment', 'ultimate-push-notifications' ),
+				'body'     => '{comment_excerpt}',
+				'url'      => '{comment_url}',
+			),
+			'build'       => function ( $args ) {
+				$first = isset( $args[0] ) ? $args[0] : null;
+				if ( \is_object( $first ) ) {
+					$comment = $first;
+				} else {
+					if ( ! isset( $args[1] ) || 1 !== (int) $args[1] ) {
+						return null;
+					}
+					$comment = \get_comment( (int) $first );
+				}
+				if ( ! $comment || empty( $comment->comment_parent ) || ( isset( $comment->comment_type ) && ! \in_array( $comment->comment_type, array( '', 'comment' ), true ) ) ) {
+					return null;
+				}
+				$parent = \get_comment( (int) $comment->comment_parent );
+				$post   = \get_post( (int) $comment->comment_post_ID );
+				if ( ! $parent || ! $post ) {
+					return null;
+				}
+				$parent_user = (int) $parent->user_id;
+				$subs        = \array_values( \array_filter( \array_map( 'intval', (array) \get_comment_meta( (int) $parent->comment_ID, \UltimatePushNotifications\automation\CommentReplies::META, false ) ) ) );
+				// Replying to yourself is not news.
+				$self = ( $parent_user > 0 && (int) $comment->user_id === $parent_user )
+					|| ( '' !== (string) $parent->comment_author_email && \strtolower( (string) $parent->comment_author_email ) === \strtolower( (string) $comment->comment_author_email ) );
+				if ( $self || ( $parent_user <= 0 && ! $subs ) ) {
+					return null;
+				}
+
+				$event = new Event( 'wp.comment_reply', array(
+					'key'           => 'comment_reply:' . (int) $comment->comment_ID,
+					'actor'         => (int) $comment->user_id,
+					'people'        => array( 'parent_author' => $parent_user > 0 ? array( $parent_user ) : array() ),
+					'subscriptions' => array( 'parent_author' => $subs ),
+					'context'       => array( 'post' => $post, 'user' => Helpers::user( $comment->user_id ) ),
+					'url'           => (string) \get_comment_link( $comment ),
+				) );
+				$event->extra( 'comment_author', $comment->comment_author );
+				$event->extra( 'comment_excerpt', Helpers::excerpt( $comment->comment_content, 20 ) );
+				$event->extra( 'parent_excerpt', Helpers::excerpt( $parent->comment_content, 12 ) );
+				$event->extra( 'comment_url', $event->url );
+				return $event;
+			},
 		);
 	}
 

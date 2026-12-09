@@ -84,6 +84,8 @@ class Activate {
 			device varchar(20) DEFAULT NULL,
 			locale varchar(20) DEFAULT NULL,
 			timezone varchar(64) DEFAULT NULL,
+			country varchar(2) DEFAULT NULL,
+			migrated_from varchar(20) DEFAULT NULL,
 			consent_on datetime DEFAULT NULL,
 			consent_source varchar(500) DEFAULT NULL,
 			registered_on datetime DEFAULT NULL,
@@ -98,7 +100,8 @@ class Activate {
 			KEY transport (transport),
 			KEY browser (browser),
 			KEY last_seen_on (last_seen_on),
-			KEY last_click_on (last_click_on)
+			KEY last_click_on (last_click_on),
+			KEY country (country)
 			) $charset_collate",
 
 			/*

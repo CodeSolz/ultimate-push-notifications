@@ -57,25 +57,95 @@
 		return navigator.serviceWorker.register(cfg.swUrl, { scope: '/' });
 	}
 
-	function saveToServer(subscription) {
+	function saveToServer(subscription, migratedFrom) {
 		var json = subscription.toJSON();
 		var tz = '';
 		try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
-		return post(cfg.saveMethod, {
+		var fields = {
 			endpoint: json.endpoint,
 			p256dh: json.keys && json.keys.p256dh ? json.keys.p256dh : '',
 			auth: json.keys && json.keys.auth ? json.keys.auth : '',
 			locale: navigator.language || '',
 			timezone: tz,
 			source: window.location.href
-		});
+		};
+		if (migratedFrom) { fields.migrated_from = migratedFrom; }
+		return post(cfg.saveMethod, fields);
+	}
+
+	/** Was this subscription made with this site's key? (Unknown counts as yes.) */
+	function sameKey(subscription) {
+		var k = subscription && subscription.options && subscription.options.applicationServerKey;
+		if (!k) { return true; }
+		var a = new Uint8Array(k), b = urlBase64ToUint8Array(cfg.publicKey);
+		if (a.length !== b.length) { return false; }
+		for (var i = 0; i < a.length; i++) { if (a[i] !== b[i]) { return false; } }
+		return true;
+	}
+
+	/**
+	 * Switching from another push service: a browser that already allowed
+	 * notifications for this site is moved to this site's own keys — the old
+	 * service's subscription and worker removed, a new subscription made — with
+	 * no prompt, because the permission is already granted. Once per browser.
+	 */
+	function migrate() {
+		var m = cfg.migrate;
+		if (!m || !m.enabled || !supported || Notification.permission !== 'granted' || !navigator.serviceWorker.getRegistrations) { return Promise.resolve(false); }
+		if ((!cfg.loggedIn && !cfg.allowAnonymous) || storage('upn_migrated')) { return Promise.resolve(false); }
+		return navigator.serviceWorker.getRegistrations().then(function (regs) {
+			function script(r) { var w = r.active || r.waiting || r.installing; return w ? String(w.scriptURL || '') : ''; }
+			var foreign = regs.filter(function (r) { var s = script(r); return s && s.indexOf('upn_sw=1') === -1; });
+			if (!foreign.length) { return false; }
+			var provider = 'other';
+			foreign.forEach(function (r) {
+				Object.keys(m.workers || {}).forEach(function (key) {
+					if (provider === 'other') { try { if (new RegExp(m.workers[key], 'i').test(script(r))) { provider = key; } } catch (e) {} }
+				});
+			});
+			return Promise.all(foreign.map(function (r) {
+				return r.pushManager.getSubscription().then(function (sub) { return sub ? sub.unsubscribe() : true; }).catch(function () {}).then(function () { return r.unregister(); });
+			})).then(register).then(function (registration) {
+				return registration.pushManager.getSubscription().then(function (existing) {
+					if (existing && !sameKey(existing)) { return existing.unsubscribe().then(function () { return null; }); }
+					return existing;
+				}).then(function (existing) {
+					return existing || registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(cfg.publicKey) });
+				});
+			}).then(function (sub) {
+				return saveToServer(sub, provider);
+			}).then(function (json) {
+				if (json && json.status) { storage('upn_migrated', provider); }
+				document.dispatchEvent(new CustomEvent('upn:migrated', { detail: { provider: provider, ok: !!(json && json.status) } }));
+				return true;
+			});
+		}).catch(function () { return false; });
+	}
+
+	var device = /Mobi|Android|iP(hone|od)/.test(navigator.userAgent) ? 'mobile' : 'desktop';
+
+	/**
+	 * Count one opt-in event: at most once per browser, event and day, so a
+	 * refresh does not inflate the funnel and the server is not written to on
+	 * every page view.
+	 */
+	function track(event) {
+		var stats = (cfg.optin && cfg.optin.stats) || null;
+		if (!stats) { return; }
+		var key = 'upn_t_' + event + '_' + new Date().toISOString().slice(0, 10);
+		if (storage(key)) { return; }
+		storage(key, '1');
+		post(stats.track, { event: event, device: device }).catch(function () {});
 	}
 
 	/**
 	 * Ask for permission (if needed), subscribe, and record it on the server.
 	 * Must be called from a user gesture to show the native prompt reliably.
+	 *
+	 * @param {Object} [opts] fromPrompt: count the browser's answer in the opt-in funnel.
 	 */
-	function subscribe() {
+	function subscribe(opts) {
+		var fromPrompt = !!(opts && opts.fromPrompt);
 		if (!supported) {
 			var unsupported = { status: false, title: cfg.i18n.unsupportedTitle, text: cfg.i18n.unsupportedText };
 			notify(unsupported);
@@ -89,6 +159,7 @@
 
 		return register().then(function (registration) {
 			return Notification.requestPermission().then(function (permission) {
+				if (fromPrompt) { track(permission === 'granted' ? 'granted' : 'denied'); }
 				if (permission !== 'granted') {
 					var denied = { status: false, title: cfg.i18n.deniedTitle, text: cfg.i18n.deniedText };
 					notify(denied);
@@ -185,8 +256,183 @@
 				bell.classList.toggle('upn-bell--on', on);
 				bell.setAttribute('aria-label', on ? optin.bell.labelOn : optin.bell.labelOff);
 				bell.title = on ? optin.bell.labelOn : optin.bell.labelOff;
+				if (on) { refreshInbox(); } else { setBadge(bell, 0); }
 			}
 		});
+	}
+
+	/**
+	 * After someone turns notifications off themselves: one tap to say why.
+	 * Counts only; nothing about the person is sent.
+	 */
+	function askWhy() {
+		var f = optin.feedback;
+		if (!f || !f.enabled || !optin.stats || document.getElementById('upn-why')) { return; }
+		var box = document.createElement('div');
+		box.id = 'upn-why';
+		box.className = 'upn-prompt upn-prompt--bottom upn-why';
+		box.setAttribute('role', 'dialog');
+		box.setAttribute('aria-label', f.title);
+		var body = document.createElement('div'); body.className = 'upn-prompt__body';
+		var title = document.createElement('p'); title.className = 'upn-prompt__title'; title.textContent = f.title;
+		var actions = document.createElement('div'); actions.className = 'upn-prompt__actions';
+		function close() { if (box.parentNode) { box.parentNode.removeChild(box); } }
+		Object.keys(f.reasons || {}).forEach(function (key) {
+			var b = document.createElement('button'); b.type = 'button'; b.className = 'upn-prompt__btn upn-why__reason'; b.textContent = f.reasons[key];
+			b.addEventListener('click', function () {
+				post(optin.stats.reason, { reason: key, device: device }).catch(function () {});
+				actions.innerHTML = ''; title.textContent = f.thanks;
+				window.setTimeout(close, 1800);
+			});
+			actions.appendChild(b);
+		});
+		var skip = document.createElement('button'); skip.type = 'button'; skip.className = 'upn-prompt__btn upn-prompt__btn--later'; skip.textContent = f.skip;
+		skip.addEventListener('click', close);
+		actions.appendChild(skip);
+		body.appendChild(title); body.appendChild(actions); box.appendChild(body);
+		document.body.appendChild(box);
+	}
+
+	/** An unsubscribe the visitor asked for (bell, button): then ask why. */
+	function userUnsubscribe() {
+		return unsubscribe().then(function (json) {
+			reflectState();
+			if (json && json.status !== false) { askWhy(); }
+			return json;
+		});
+	}
+
+	/* ---- The inbox: "what you missed", from the bell ---- */
+
+	var inboxCache = null;
+
+	function inboxOn() { return !!(cfg.inbox && cfg.inbox.enabled && cfg.inbox.feed); }
+
+	function fetchInbox() {
+		if (!inboxOn()) { return Promise.resolve([]); }
+		if (inboxCache) { return Promise.resolve(inboxCache); }
+		return fetch(cfg.inbox.feed, { credentials: 'omit' }).then(function (r) { return r.json(); }).then(function (j) {
+			inboxCache = j && Array.isArray(j.items) ? j.items : [];
+			return inboxCache;
+		}).catch(function () { return []; });
+	}
+
+	function seenAt() { return parseInt(storage('upn_inbox_seen') || '0', 10); }
+
+	/** The unread count on the bell, for a subscribed browser. */
+	function refreshInbox() {
+		var bell = document.getElementById('upn-bell');
+		if (!bell || !inboxOn()) { return; }
+		status().then(function (s) {
+			if (!s.subscribed) { setBadge(bell, 0); return; }
+			fetchInbox().then(function (items) {
+				var since = seenAt();
+				setBadge(bell, items.filter(function (i) { return i.time > since; }).length);
+			});
+		});
+	}
+
+	function setBadge(bell, n) {
+		var b = bell.querySelector('.upn-bell__count');
+		if (!n) { if (b) { b.parentNode.removeChild(b); } return; }
+		if (!b) { b = document.createElement('span'); b.className = 'upn-bell__count'; bell.appendChild(b); }
+		b.textContent = n > 9 ? '9+' : String(n);
+	}
+
+	function ago(t) {
+		var i = cfg.inbox.i18n, s = Math.max(0, Math.floor(Date.now() / 1000) - t);
+		if (s < 60) { return i.justNow; }
+		if (s < 3600) { return i.min.replace('%d', Math.floor(s / 60)); }
+		if (s < 86400) { return i.hour.replace('%d', Math.floor(s / 3600)); }
+		return i.day.replace('%d', Math.floor(s / 86400));
+	}
+
+	/** Does an extension (Pro's preference centre) offer preferences? It says so by cancelling this event. */
+	function hasPreferences() {
+		return !document.dispatchEvent(new CustomEvent('upn:has-preferences', { cancelable: true }));
+	}
+
+	function closeInbox() {
+		var p = document.getElementById('upn-inbox');
+		if (p && p.parentNode) { p.parentNode.removeChild(p); }
+		document.removeEventListener('keydown', onInboxKey);
+		document.removeEventListener('click', onInboxOutside, true);
+	}
+	function onInboxKey(e) { if (e.key === 'Escape') { closeInbox(); } }
+	function onInboxOutside(e) {
+		var p = document.getElementById('upn-inbox'), bell = document.getElementById('upn-bell');
+		if (p && !p.contains(e.target) && (!bell || !bell.contains(e.target))) { closeInbox(); }
+	}
+
+	function openInbox() {
+		if (document.getElementById('upn-inbox')) { closeInbox(); return; }
+		var i18n = cfg.inbox.i18n, bell = document.getElementById('upn-bell');
+		var panel = document.createElement('div');
+		panel.id = 'upn-inbox';
+		panel.className = 'upn-inbox upn-inbox--panel upn-inbox--' + ((optin.bell && optin.bell.position) || 'bottom-right');
+		panel.setAttribute('role', 'dialog');
+		panel.setAttribute('aria-label', i18n.title);
+		var head = document.createElement('div'); head.className = 'upn-inbox__head';
+		var h = document.createElement('strong'); h.textContent = i18n.title;
+		var x = document.createElement('button'); x.type = 'button'; x.className = 'upn-inbox__close'; x.setAttribute('aria-label', i18n.close); x.textContent = '×';
+		x.addEventListener('click', closeInbox);
+		head.appendChild(h); head.appendChild(x);
+		var list = document.createElement('ul'); list.className = 'upn-inbox__list';
+		var foot = document.createElement('div'); foot.className = 'upn-inbox__foot';
+		if (hasPreferences()) {
+			var prefs = document.createElement('button'); prefs.type = 'button'; prefs.className = 'upn-inbox__link'; prefs.textContent = i18n.prefs;
+			prefs.addEventListener('click', function () {
+				closeInbox();
+				document.dispatchEvent(new CustomEvent('upn:bell-click', { cancelable: true, detail: { supported: true, permission: 'granted', subscribed: true } }));
+			});
+			foot.appendChild(prefs);
+		}
+		var off = document.createElement('button'); off.type = 'button'; off.className = 'upn-inbox__link'; off.textContent = i18n.off;
+		off.addEventListener('click', function () { closeInbox(); userUnsubscribe(); });
+		foot.appendChild(off);
+		panel.appendChild(head); panel.appendChild(list); panel.appendChild(foot);
+		document.body.appendChild(panel);
+
+		fetchInbox().then(function (items) {
+			var since = seenAt();
+			if (!items.length) {
+				var e = document.createElement('li'); e.className = 'upn-inbox__empty'; e.textContent = i18n.empty; list.appendChild(e);
+			}
+			// Categories (named by an extension such as Pro's preference centre): tabs once there are two.
+			var cats = [];
+			items.forEach(function (it) { if (it.category && cats.indexOf(it.category) === -1) { cats.push(it.category); } });
+			if (cats.length > 1) {
+				var tabs = document.createElement('div'); tabs.className = 'upn-inbox__tabs'; tabs.setAttribute('role', 'tablist');
+				[''].concat(cats).forEach(function (c) {
+					var tb = document.createElement('button'); tb.type = 'button'; tb.className = 'upn-inbox__tab' + (c === '' ? ' is-active' : ''); tb.textContent = c || i18n.all;
+					tb.setAttribute('role', 'tab');
+					tb.addEventListener('click', function () {
+						Array.prototype.forEach.call(tabs.children, function (o) { o.classList.toggle('is-active', o === tb); });
+						Array.prototype.forEach.call(list.children, function (li) { li.hidden = c !== '' && li.getAttribute('data-cat') !== c; });
+					});
+					tabs.appendChild(tb);
+				});
+				panel.insertBefore(tabs, list);
+			}
+			items.forEach(function (it) {
+				var li = document.createElement('li'); li.className = 'upn-inbox__item' + (it.time > since ? ' is-new' : '') + (it.pinned ? ' upn-inbox__item--pinned' : '');
+				li.setAttribute('data-cat', it.category || '');
+				var a = document.createElement('a'); a.href = it.url;
+				if (it.image) { var img = document.createElement('img'); img.className = 'upn-inbox__img'; img.src = it.image; img.alt = ''; img.loading = 'lazy'; a.appendChild(img); }
+				var t = document.createElement('span'); t.className = 'upn-inbox__title';
+				if (it.category) { var cg = document.createElement('span'); cg.className = 'upn-inbox__cat'; cg.textContent = it.category; t.appendChild(cg); }
+				t.appendChild(document.createTextNode((it.pinned ? '📌 ' : '') + it.title));
+				if (it.pinned) { t.title = i18n.pinned; }
+				a.appendChild(t);
+				if (it.body) { var b = document.createElement('span'); b.className = 'upn-inbox__body'; b.textContent = it.body; a.appendChild(b); }
+				var w = document.createElement('span'); w.className = 'upn-inbox__time'; w.textContent = ago(it.time); a.appendChild(w);
+				li.appendChild(a); list.appendChild(li);
+			});
+			storage('upn_inbox_seen', String(Math.floor(Date.now() / 1000)));
+			if (bell) { setBadge(bell, 0); }
+		});
+		document.addEventListener('keydown', onInboxKey);
+		window.setTimeout(function () { document.addEventListener('click', onInboxOutside, true); }, 0);
 	}
 
 	function renderBell() {
@@ -200,10 +446,12 @@
 		b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>';
 		b.addEventListener('click', function () {
 			status().then(function (s) {
+				// Subscribed: the bell opens the inbox (its footer reaches preferences and "turn off").
+				if (s.subscribed && inboxOn()) { openInbox(); return; }
 				// An extension (a preference centre) may take the click over: preventDefault() and nothing else happens.
 				var ev = new CustomEvent('upn:bell-click', { cancelable: true, detail: s });
 				if (!document.dispatchEvent(ev)) { return; }
-				if (s.subscribed) { unsubscribe().then(reflectState); } else { subscribe().then(reflectState); }
+				if (s.subscribed) { userUnsubscribe(); } else { subscribe().then(reflectState); }
 			});
 		});
 		document.body.appendChild(b);
@@ -237,12 +485,21 @@
 	function renderPrompt() {
 		if (document.getElementById('upn-prompt')) { return; }
 		var p = optin.prompt;
+		var style = p.style || 'bar';
 		var box = document.createElement('div');
 		box.id = 'upn-prompt';
-		box.className = 'upn-prompt upn-prompt--' + (p.position || 'bottom');
+		box.className = 'upn-prompt upn-prompt--' + (p.position || 'bottom') + ' upn-prompt--style-' + style;
 		box.setAttribute('role', 'dialog');
 		box.setAttribute('aria-live', 'polite');
 		box.setAttribute('aria-label', p.title);
+		// Modal and full-screen sit on a backdrop; bar and card float on the page.
+		var shell = box;
+		if (style === 'modal' || style === 'fullscreen') {
+			shell = document.createElement('div');
+			shell.className = 'upn-overlay upn-overlay--' + style;
+			box.setAttribute('aria-modal', 'true');
+			shell.appendChild(box);
+		}
 
 		var icon = document.createElement('div'); icon.className = 'upn-prompt__icon'; icon.textContent = '🔔';
 		var body = document.createElement('div'); body.className = 'upn-prompt__body';
@@ -252,22 +509,33 @@
 		var allow = document.createElement('button'); allow.type = 'button'; allow.className = 'upn-prompt__btn upn-prompt__btn--allow'; allow.textContent = p.allow;
 		var later = document.createElement('button'); later.type = 'button'; later.className = 'upn-prompt__btn upn-prompt__btn--later'; later.textContent = p.later;
 
-		function close() { if (box.parentNode) { box.parentNode.removeChild(box); } }
+		function close() { if (shell.parentNode) { shell.parentNode.removeChild(shell); } document.removeEventListener('keydown', onKey); }
+		function dismiss() {
+			close();
+			track('dismissed');
+			storage('upn_prompt_until', String(Date.now() + (p.dismissDays || 7) * 86400000));
+		}
+		function onKey(e) { if (e.key === 'Escape') { dismiss(); } }
 
 		allow.addEventListener('click', function () {
 			close();
+			track('allow');
 			// The click is the user gesture the native prompt needs.
-			subscribe().then(reflectState);
+			subscribe({ fromPrompt: true }).then(reflectState);
 		});
-		later.addEventListener('click', function () {
-			close();
-			storage('upn_prompt_until', String(Date.now() + (p.dismissDays || 7) * 86400000));
-		});
+		later.addEventListener('click', dismiss);
+		document.addEventListener('keydown', onKey);
+		if (shell !== box) {
+			// A click on the backdrop is "not now".
+			shell.addEventListener('click', function (e) { if (e.target === shell) { dismiss(); } });
+		}
 
 		actions.appendChild(allow); actions.appendChild(later);
 		body.appendChild(title); body.appendChild(text); body.appendChild(actions);
 		box.appendChild(icon); box.appendChild(body);
-		document.body.appendChild(box);
+		document.body.appendChild(shell);
+		if (shell !== box) { allow.focus(); }
+		track('shown');
 		document.dispatchEvent(new CustomEvent('upn:prompt-shown'));
 	}
 
@@ -279,6 +547,29 @@
 	 * threshold has not been reached. Then waits for the delay and, if set,
 	 * for the scroll depth.
 	 */
+	/**
+	 * Does the prompt's country rule (Pro) allow this visitor? The country
+	 * comes from upn/v1/country, once per tab session: pages are cached, so
+	 * it cannot be printed into them. Unknown counts as "not listed".
+	 */
+	function countryAllows(rule) {
+		if (!rule || !rule.url || !rule.list) { return Promise.resolve(true); }
+		var cached = null;
+		try { cached = window.sessionStorage.getItem('upn_country'); } catch (e) { /* storage blocked */ }
+		var got = cached !== null ? Promise.resolve(cached) : fetch(rule.url, { credentials: 'omit', cache: 'no-store' })
+			.then(function (res) { return res.ok ? res.json() : {}; })
+			.then(function (j) {
+				var c = j && typeof j.country === 'string' ? j.country : '';
+				try { window.sessionStorage.setItem('upn_country', c); } catch (e) { /* storage blocked */ }
+				return c;
+			})
+			.catch(function () { return ''; });
+		return got.then(function (c) {
+			var listed = c !== '' && rule.list.indexOf(c) !== -1;
+			return rule.mode === 'only' ? listed : !listed;
+		});
+	}
+
 	function maybePrompt() {
 		var p = optin.prompt;
 		var guide = needsInstall && cfg.pwa && cfg.pwa.enabled;
@@ -292,8 +583,9 @@
 		storage('upn_pv', String(views));
 		if (views < (p.pageviews || 1)) { return; }
 
-		status().then(function (s) {
-			if (s.subscribed) { return; }
+		Promise.all([status(), countryAllows(p.countries)]).then(function (r) {
+			var s = r[0];
+			if (s.subscribed || !r[1]) { return; }
 
 			var shown = false;
 			function show() { if (shown) { return; } shown = true; if (guide) { renderInstallGuide(); } else { renderPrompt(); } }
@@ -310,6 +602,14 @@
 			}
 
 			window.setTimeout(armScroll, (p.delay || 0) * 1000);
+
+			// Exit intent (desktop): the pointer leaves through the top of the window, towards the tabs.
+			if (p.exitIntent && device === 'desktop') {
+				var onLeave = function (e) {
+					if (e.clientY <= 0 && !e.relatedTarget) { document.removeEventListener('mouseout', onLeave); show(); }
+				};
+				document.addEventListener('mouseout', onLeave);
+			}
 		});
 	}
 
@@ -333,7 +633,30 @@
 		var el = event.target.closest ? event.target.closest('[data-upn-subscribe],[data-upn-unsubscribe]') : null;
 		if (!el) { return; }
 		event.preventDefault();
-		if (el.hasAttribute('data-upn-unsubscribe')) { unsubscribe().then(reflectState); } else { subscribe().then(reflectState); }
+		if (el.hasAttribute('data-upn-unsubscribe')) { userUnsubscribe(); } else { subscribe().then(reflectState); }
+	});
+
+	/*
+	 * "Notify me of replies by push" on the comment form: ticking it subscribes
+	 * this browser (the tick is the gesture) and puts its endpoint in the form,
+	 * so the server can tell this commenter about replies — account or not.
+	 */
+	document.addEventListener('change', function (event) {
+		var box = event.target;
+		if (!box || !box.matches || !box.matches('input[data-upn-reply]')) { return; }
+		var field = box.form ? box.form.querySelector('input[name="upn_reply_endpoint"]') : null;
+		if (!field) { return; }
+		if (!box.checked) { field.value = ''; return; }
+		status().then(function (s) {
+			return s.subscribed ? s : subscribe();
+		}).then(function () {
+			return window.UPN_WebPush.endpoint();
+		}).then(function (endpoint) {
+			if (endpoint) { field.value = endpoint; reflectState(); return; }
+			box.checked = false;
+			var hint = box.form.querySelector('.upn-reply-hint');
+			if (hint && optin.replies) { hint.textContent = optin.replies.needSubscribe; }
+		});
 	});
 
 	function onReady() {
@@ -343,8 +666,12 @@
 			// The user navigated to "Register My Device" — that is the gesture.
 			subscribe().then(reflectState);
 		} else {
-			syncExisting();
-			maybePrompt();
+			// The switch from another service first: syncExisting() would otherwise take its worker's place with its subscription still attached.
+			migrate().then(function () {
+				syncExisting();
+				maybePrompt();
+				refreshInbox();
+			});
 		}
 	}
 

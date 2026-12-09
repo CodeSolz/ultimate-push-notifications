@@ -58,12 +58,15 @@ class Audience {
 				break;
 
 			default:
-				// An event-specific audience, e.g. "buyer".
-				$ids = \array_values( \array_diff( $event->people( $rule['audience'] ), $exclude ) );
-				if ( ! $ids ) {
+				// An event-specific audience, e.g. "buyer" — people by account, and devices without one.
+				$ids  = \array_values( \array_diff( $event->people( $rule['audience'] ), $exclude ) );
+				$subs = $event->subscriptions( $rule['audience'] );
+				if ( ! $ids && ! $subs ) {
 					return null;
 				}
-				$audience = $base + array( 'who' => 'logged_in', 'user_ids' => $ids );
+				$audience = $subs
+					? $base + array( 'who' => 'any', 'user_ids' => $ids, 'subscription_ids' => $subs )
+					: $base + array( 'who' => 'logged_in', 'user_ids' => $ids );
 		}
 
 		/**

@@ -28,6 +28,23 @@ class AutoPush {
 	/** Post meta that records a push was sent, so an edit cannot resend. */
 	const META_SENT = '_upn_autopushed';
 
+	/** Per-post choice from the editor panel: '' (follow the setting), 'send', 'skip'. */
+	const META_MODE = '_upn_push_mode';
+
+	/** Per-post title and message; empty = the setting's templates. */
+	const META_TITLE = '_upn_push_title';
+	const META_BODY  = '_upn_push_body';
+
+	/**
+	 * @param \WP_Post|int $post
+	 * @return string '', 'send' or 'skip'
+	 */
+	public static function mode( $post ) {
+		$id   = \is_object( $post ) ? (int) $post->ID : (int) $post;
+		$mode = (string) \get_post_meta( $id, self::META_MODE, true );
+		return \in_array( $mode, array( 'send', 'skip' ), true ) ? $mode : '';
+	}
+
 	/**
 	 * Defaults for a fresh install — off, but ready to switch on.
 	 *
@@ -89,6 +106,33 @@ class AutoPush {
 	 */
 	public static function boot() {
 		\add_action( 'transition_post_status', array( __CLASS__, 'on_transition' ), 10, 3 );
+		\add_action( 'wp_after_insert_post', array( __CLASS__, 'after_insert' ), 10, 4 );
+	}
+
+	/** @var array<int,string> post id => the status it was published from, waiting for its meta to be saved */
+	private static $pending = array();
+
+	/**
+	 * Once the post and its meta are saved (the block editor saves the push
+	 * panel's meta after the status change), decide and send.
+	 *
+	 * @param int      $post_id
+	 * @param \WP_Post $post
+	 * @param bool     $update
+	 * @param mixed    $post_before
+	 * @return void
+	 */
+	public static function after_insert( $post_id, $post = null, $update = false, $post_before = null ) {
+		$post_id = (int) $post_id;
+		if ( ! isset( self::$pending[ $post_id ] ) ) {
+			return;
+		}
+		$old = self::$pending[ $post_id ];
+		unset( self::$pending[ $post_id ] );
+		$post = \is_object( $post ) ? $post : \get_post( $post_id );
+		if ( $post && self::should_send( 'publish', $old, $post ) ) {
+			self::send_for_post( $post );
+		}
 	}
 
 	/**
@@ -113,8 +157,17 @@ class AutoPush {
 		}
 
 		$settings = self::settings();
+		$mode     = self::mode( $post );
 
-		if ( ! $settings['enabled'] || ! \in_array( $post->post_type, $settings['post_types'], true ) ) {
+		// The editor panel decides for this post: never, or even when push-on-publish is off for its type.
+		if ( 'skip' === $mode ) {
+			return false;
+		}
+		if ( 'send' === $mode ) {
+			if ( ! \in_array( $post->post_type, \array_keys( (array) \get_post_types( array( 'public' => true ) ) ), true ) ) {
+				return false;
+			}
+		} elseif ( ! $settings['enabled'] || ! \in_array( $post->post_type, $settings['post_types'], true ) ) {
 			return false;
 		}
 
@@ -147,6 +200,11 @@ class AutoPush {
 	 * @return void
 	 */
 	public static function on_transition( $new_status, $old_status, $post ) {
+		// WordPress 5.6+: wait for wp_after_insert_post, when the editor panel's meta is saved too.
+		if ( 'publish' === $new_status && 'publish' !== $old_status && \is_object( $post ) && ! empty( $post->ID ) && \function_exists( 'wp_after_insert_post' ) ) {
+			self::$pending[ (int) $post->ID ] = (string) $old_status;
+			return;
+		}
 		if ( ! self::should_send( $new_status, $old_status, $post ) ) {
 			return;
 		}
@@ -162,11 +220,13 @@ class AutoPush {
 	 */
 	public static function send_for_post( $post ) {
 		$settings = self::settings();
+		$title    = \trim( (string) \get_post_meta( $post->ID, self::META_TITLE, true ) );
+		$body     = \trim( (string) \get_post_meta( $post->ID, self::META_BODY, true ) );
 
 		$fields = Composer::sanitize(
 			array(
-				'title'        => $settings['title'],
-				'body'         => $settings['body'],
+				'title'        => '' !== $title ? $title : $settings['title'],
+				'body'         => '' !== $body ? $body : $settings['body'],
 				'click_action' => (string) \get_permalink( $post ),
 				'icon'         => self::site_icon_url(),
 				'image'        => $settings['use_featured_image'] ? self::featured_image_url( $post ) : '',
@@ -188,7 +248,16 @@ class AutoPush {
 		 */
 		$fields = (array) \apply_filters( 'upn_autopush_fields', $fields, $post );
 
-		$result = Composer::send( $fields, $settings['audience'], array( 'post' => $post ), 'autopush' );
+		/**
+		 * Who an auto-push goes to for this post — e.g. only the subscribers
+		 * whose language is the post's (WPML, Polylang).
+		 *
+		 * @param array    $audience
+		 * @param \WP_Post $post
+		 */
+		$audience = (array) \apply_filters( 'upn_autopush_audience', $settings['audience'], $post );
+
+		$result = Composer::send( $fields, $audience, array( 'post' => $post ), 'autopush' );
 
 		if ( ! \is_wp_error( $result ) ) {
 			\update_post_meta( $post->ID, self::META_SENT, \time() );

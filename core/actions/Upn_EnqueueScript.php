@@ -92,6 +92,8 @@ class Upn_EnqueueScript {
 			array(
 				'optin'         => OptIn::client_config(),
 				'pwa'           => \UltimatePushNotifications\pwa\Manifest::client_config(),
+				'migrate'       => \UltimatePushNotifications\optin\Migration::client_config(),
+				'inbox'         => \UltimatePushNotifications\inbox\Inbox::client_config(),
 				'publicKey'     => Vapid::get_public_key(),
 				'swUrl'         => Upn_ServiceWorker::url(),
 				'ajaxUrl'       => admin_url( 'admin-ajax.php' ),

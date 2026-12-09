@@ -26,6 +26,35 @@ class HealthPage {
 	 *
 	 * @return void
 	 */
+	/**
+	 * Why people turned notifications off, from the one-tap question.
+	 *
+	 * @param int $days
+	 * @return string HTML
+	 */
+	public static function reasons_html( $days = 30 ) {
+		$r = \UltimatePushNotifications\optin\Stats::summary( $days )['reasons'];
+		$n = \array_sum( $r );
+		if ( 0 === $n ) {
+			return '';
+		}
+		$labels = array(
+			'too_many'     => \__( 'Too many', 'ultimate-push-notifications' ),
+			'not_relevant' => \__( 'Not relevant', 'ultimate-push-notifications' ),
+			'temporary'    => \__( 'Just for now', 'ultimate-push-notifications' ),
+			'other'        => \__( 'Something else', 'ultimate-push-notifications' ),
+		);
+		$out = '<div class="section-title">' . \esc_html( \sprintf( \__( 'Why people turned notifications off, last %d days', 'ultimate-push-notifications' ), $days ) ) . '</div><ul style="margin:0 0 1em 1.2em;list-style:disc">';
+		foreach ( $labels as $k => $label ) {
+			$out .= '<li>' . \esc_html( \sprintf( '%1$s — %2$s (%3$s%%)', $label, \number_format_i18n( $r[ $k ] ), \number_format_i18n( 100 * $r[ $k ] / $n, 0 ) ) ) . '</li>';
+		}
+		$out .= '</ul>';
+		if ( $r['too_many'] >= \max( 1, $r['not_relevant'] ) && ! \UltimatePushNotifications\pro\Locked::unlocked( 'cadence' ) ) {
+			$out .= '<p class="description">' . \UltimatePushNotifications\pro\Locked::label( \__( 'Frequency caps and quiet hours', 'ultimate-push-notifications' ), 'cadence' ) . ' — ' . \esc_html__( '"too many" is the top reason: cap how many each person gets a day, and hold sends overnight.', 'ultimate-push-notifications' ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside
+		}
+		return $out;
+	}
+
 	public static function render() {
 		$report = HealthCheck::run( true );
 		$recent = DeliveryLog::recent( 10 );
@@ -126,6 +155,9 @@ class HealthPage {
 			<?php else : ?>
 				<?php \do_action( 'upn_health_after_checks', $report ); ?>
 			<?php endif; ?>
+
+			<?php echo \UltimatePushNotifications\admin\options\pages\OptInPage::funnel_html( 30 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside ?>
+			<?php echo self::reasons_html( 30 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside ?>
 
 			<div class="section-title"><?php \esc_html_e( 'Recent sends', 'ultimate-push-notifications' ); ?></div>
 			<?php if ( ! $recent ) : ?>

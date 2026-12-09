@@ -47,6 +47,8 @@ class Composer {
 			'image'        => isset( $fields['image'] ) ? \esc_url_raw( \trim( (string) $fields['image'] ) ) : '',
 			'click_action' => isset( $fields['click_action'] ) ? \esc_url_raw( \trim( (string) $fields['click_action'] ) ) : '',
 			'tag'          => isset( $fields['tag'] ) ? \sanitize_key( $fields['tag'] ) : '',
+			// With a tag: replace the notification already showing without a sound or buzz (a live update).
+			'quiet'        => ! empty( $fields['quiet'] ),
 			'urgency'      => isset( $fields['urgency'] ) && \in_array( $fields['urgency'], array( 'very-low', 'low', 'normal', 'high' ), true ) ? $fields['urgency'] : 'normal',
 			'ttl'          => isset( $fields['ttl'] ) ? \max( 0, \min( 2419200, (int) $fields['ttl'] ) ) : 86400,
 			'actions'      => self::sanitize_actions( isset( $fields['actions'] ) ? $fields['actions'] : array() ),
@@ -143,6 +145,10 @@ class Composer {
 			$audience['locale'] = \preg_replace( '/[^A-Za-z0-9_\-]/', '', (string) $input['locale'] );
 		}
 
+		if ( ! empty( $input['exclude_locales'] ) && \is_array( $input['exclude_locales'] ) ) {
+			$audience['exclude_locales'] = \array_values( \array_filter( \array_map( function ( $l ) { return \preg_replace( '/[^A-Za-z0-9_\-]/', '', (string) $l ); }, $input['exclude_locales'] ) ) );
+		}
+
 		if ( ! empty( $input['seen_within_days'] ) ) {
 			$audience['seen_within_days'] = \max( 1, \min( 365, (int) $input['seen_within_days'] ) );
 		}
@@ -181,6 +187,21 @@ class Composer {
 	 */
 	public static function send( array $fields, array $audience, array $context = array(), $type = 'broadcast' ) {
 
+		/**
+		 * Take the send over — e.g. split it into one send per language.
+		 * Return anything but null and it is the result.
+		 *
+		 * @param mixed  $pre
+		 * @param array  $fields
+		 * @param array  $audience
+		 * @param array  $context
+		 * @param string $type
+		 */
+		$pre = \apply_filters( 'upn_pre_send', null, $fields, $audience, $context, (string) $type );
+		if ( null !== $pre ) {
+			return $pre;
+		}
+
 		$recipients = self::count( $audience );
 
 		if ( 0 === $recipients ) {
@@ -195,9 +216,13 @@ class Composer {
 				'image'        => $fields['image'],
 				'click_action' => '' !== $fields['click_action'] ? MergeTags::render( $fields['click_action'], $context ) : '',
 				'tag'          => $fields['tag'],
+				'quiet'        => ! empty( $fields['quiet'] ),
 				'actions'      => isset( $fields['actions'] ) ? $fields['actions'] : array(),
 			)
 		);
+
+		// UTM tags on this site's links, so analytics can tell a visit from push.
+		$payload = Tracking::tag_payload( $payload, (string) $type );
 
 		$options = array(
 			'type'    => (string) $type,
@@ -226,6 +251,9 @@ class Composer {
 		}
 
 		$log_id = DeliveryLog::open( $type, $payload, $recipients );
+
+		// A send to everyone is kept for the on-site inbox ("what you missed").
+		\UltimatePushNotifications\inbox\Inbox::record( $payload, $audience, (string) $type, (int) $log_id, isset( $options['extra'] ) && \is_array( $options['extra'] ) ? $options['extra'] : array() );
 
 		if ( Runner::enabled() ) {
 			BroadcastJob::enqueue( (int) $log_id, $audience, $payload, $options );

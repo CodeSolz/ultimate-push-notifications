@@ -3,7 +3,7 @@
         'name' => 'codesolz/ultimate-push-notifications',
         'pretty_version' => 'dev-master',
         'version' => 'dev-master',
-        'reference' => 'f7a1fe128ef60494b2653288f2f200d5a6fadef1',
+        'reference' => '9adad6534f547b64e1aaa29a4fabab4e4ffb6ef4',
         'type' => 'composer-plugin',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -13,7 +13,7 @@
         'codesolz/ultimate-push-notifications' => array(
             'pretty_version' => 'dev-master',
             'version' => 'dev-master',
-            'reference' => 'f7a1fe128ef60494b2653288f2f200d5a6fadef1',
+            'reference' => '9adad6534f547b64e1aaa29a4fabab4e4ffb6ef4',
             'type' => 'composer-plugin',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),

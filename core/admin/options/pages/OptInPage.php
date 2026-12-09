@@ -41,6 +41,37 @@ class OptInPage {
 		);
 	}
 
+	/**
+	 * The opt-in funnel for the last N days: shown → Allow → granted / blocked, and dismissed.
+	 *
+	 * @param int $days
+	 * @return string HTML
+	 */
+	public static function funnel_html( $days = 30 ) {
+		$sum = \UltimatePushNotifications\optin\Stats::summary( $days );
+		$e   = $sum['events'];
+		if ( 0 === \array_sum( $e ) ) {
+			return '<p class="description">' . \esc_html__( 'Opt-in funnel: nothing counted yet. Once the prompt is on, how many saw it, clicked Allow and were let through by the browser shows here.', 'ultimate-push-notifications' ) . '</p>';
+		}
+		$cell = function ( $label, $value, $sub = '' ) {
+			return '<div style="flex:1 1 120px;padding:10px 14px;border:1px solid #dcdcde;border-radius:6px;background:#fff"><div style="font-size:12px;color:#646970">' . \esc_html( $label ) . '</div><div style="font-size:22px;font-weight:600">' . \esc_html( $value ) . '</div>' . ( '' !== $sub ? '<div style="font-size:12px;color:#646970">' . \esc_html( $sub ) . '</div>' : '' ) . '</div>';
+		};
+		$out  = '<div class="section-title">' . \esc_html( \sprintf( \__( 'Opt-in funnel, last %d days', 'ultimate-push-notifications' ), $days ) ) . '</div>';
+		$out .= '<div style="display:flex;flex-wrap:wrap;gap:10px;margin:0 0 1.2em">';
+		$out .= $cell( \__( 'Prompt shown', 'ultimate-push-notifications' ), \number_format_i18n( $e['shown'] ) );
+		$out .= $cell( \__( 'Clicked Allow', 'ultimate-push-notifications' ), \number_format_i18n( $e['allow'] ) );
+		$out .= $cell( \__( 'Subscribed', 'ultimate-push-notifications' ), \number_format_i18n( $e['granted'] ), null === $sum['rate'] ? '' : \sprintf( \__( '%s%% of those asked', 'ultimate-push-notifications' ), \number_format_i18n( $sum['rate'], 1 ) ) );
+		$out .= $cell( \__( 'Blocked in the browser', 'ultimate-push-notifications' ), \number_format_i18n( $e['denied'] ), null === $sum['grant_rate'] ? '' : \sprintf( \__( '%s%% of Allow clicks got through', 'ultimate-push-notifications' ), \number_format_i18n( $sum['grant_rate'], 1 ) ) );
+		$out .= $cell( \__( 'Not now', 'ultimate-push-notifications' ), \number_format_i18n( $e['dismissed'] ) );
+		$out .= '</div>';
+		$d = $sum['devices'];
+		$rate = function ( $row ) {
+			return $row['shown'] > 0 ? \number_format_i18n( 100 * $row['granted'] / $row['shown'], 1 ) . '%' : '—';
+		};
+		$out .= '<p class="description">' . \esc_html( \sprintf( \__( 'Subscribe rate — desktop: %1$s · mobile: %2$s. Counted once per browser per day.', 'ultimate-push-notifications' ), $rate( $d['desktop'] ), $rate( $d['mobile'] ) ) ) . '</p>';
+		return $out;
+	}
+
 	public static function render() {
 		$s = OptIn::settings();
 		$n = OptIn::OPTION;
@@ -53,6 +84,8 @@ class OptInPage {
 			</p></div>
 
 			<?php \settings_errors( self::GROUP ); ?>
+
+			<?php echo self::funnel_html( 30 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside ?>
 
 			<form method="post" action="options.php">
 				<?php \settings_fields( self::GROUP ); ?>
@@ -99,6 +132,49 @@ class OptInPage {
 						<div class="label"><label><?php \esc_html_e( 'Position', 'ultimate-push-notifications' ); ?></label></div>
 						<div class="input-group"><label><input type="radio" name="<?php echo \esc_attr( $n ); ?>[prompt_position]" value="bottom" <?php \checked( 'bottom', $s['prompt_position'] ); ?> /> <?php \esc_html_e( 'Bottom of the screen', 'ultimate-push-notifications' ); ?></label><br/>
 							<label><input type="radio" name="<?php echo \esc_attr( $n ); ?>[prompt_position]" value="top" <?php \checked( 'top', $s['prompt_position'] ); ?> /> <?php \esc_html_e( 'Top of the screen', 'ultimate-push-notifications' ); ?></label></div>
+					</div>
+					<?php $styles_unlocked = Locked::unlocked( 'optin.styles' ); ?>
+					<div class="form-group">
+						<div class="label"><label for="upn-oi-style"><?php \esc_html_e( 'Style', 'ultimate-push-notifications' ); ?></label></div>
+						<div class="input-group"><select id="upn-oi-style" name="<?php echo \esc_attr( $n ); ?>[prompt_style]">
+							<?php
+							$style_labels = array(
+								'bar'        => \__( 'Bar — a slim card at the top or bottom', 'ultimate-push-notifications' ),
+								'modal'      => \__( 'Modal — centred, over a dimmed page', 'ultimate-push-notifications' ),
+								'card'       => \__( 'Slide-in card — bottom corner', 'ultimate-push-notifications' ),
+								'fullscreen' => \__( 'Full screen — the whole window', 'ultimate-push-notifications' ),
+							);
+							foreach ( $style_labels as $key => $label ) :
+								$pro = \in_array( $key, OptIn::PRO_STYLES, true ) && ! $styles_unlocked;
+								?>
+								<option value="<?php echo \esc_attr( $key ); ?>" <?php \selected( $key, $s['prompt_style'] ); ?> <?php \disabled( $pro ); ?>><?php echo \esc_html( $label . ( $pro ? ' (Pro)' : '' ) ); ?></option>
+							<?php endforeach; ?>
+						</select>
+						<p class="description"><?php \esc_html_e( 'A modal asks more firmly than a bar and usually converts better; keep it for the second page view or later. Escape or a click outside closes it as "not now".', 'ultimate-push-notifications' ); ?></p></div>
+					</div>
+					<div class="form-group">
+						<div class="label"><label><?php echo Locked::label( \__( 'Exit intent', 'ultimate-push-notifications' ), 'optin.styles' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside ?></label></div>
+						<div class="input-group"><label><input type="checkbox" name="<?php echo \esc_attr( $n ); ?>[prompt_exit_intent]" value="1" <?php \checked( $s['prompt_exit_intent'] ); ?> <?php \disabled( ! $styles_unlocked ); ?> /> <?php \esc_html_e( 'Also ask when the pointer heads for the tab bar to leave (desktop)', 'ultimate-push-notifications' ); ?></label></div>
+					</div>
+					<div class="form-group">
+						<div class="label"><label><?php echo Locked::label( \__( 'Countries', 'ultimate-push-notifications' ), 'optin.styles' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside ?></label></div>
+						<div class="input-group">
+							<select name="<?php echo \esc_attr( $n ); ?>[prompt_countries_mode]" <?php \disabled( ! $styles_unlocked ); ?>>
+								<option value="all" <?php \selected( 'all', $s['prompt_countries_mode'] ); ?>><?php \esc_html_e( 'Ask visitors from every country', 'ultimate-push-notifications' ); ?></option>
+								<option value="only" <?php \selected( 'only', $s['prompt_countries_mode'] ); ?>><?php \esc_html_e( 'Ask only visitors from', 'ultimate-push-notifications' ); ?></option>
+								<option value="except" <?php \selected( 'except', $s['prompt_countries_mode'] ); ?>><?php \esc_html_e( 'Ask everyone except visitors from', 'ultimate-push-notifications' ); ?></option>
+							</select>
+							<input type="text" class="regular-text" name="<?php echo \esc_attr( $n ); ?>[prompt_countries]" value="<?php echo \esc_attr( \implode( ', ', $s['prompt_countries'] ) ); ?>" placeholder="US, GB, CA" <?php \disabled( ! $styles_unlocked ); ?> />
+							<?php $here = \UltimatePushNotifications\transport\Geo::country(); ?>
+							<p class="description"><?php
+							echo \esc_html(
+								'' !== $here
+									/* translators: %s: two-letter country code */
+									? \sprintf( \__( 'Two-letter codes. Your host tells the plugin each visitor\'s country (yours: %s); a visitor whose country is unknown is asked under "everyone except", not under "only".', 'ultimate-push-notifications' ), $here )
+									: \__( 'Two-letter codes. Your host does not send a country header (Cloudflare and most CDNs do), so every visitor\'s country is unknown: "only" would ask nobody, "except" everybody.', 'ultimate-push-notifications' )
+							);
+							?></p>
+						</div>
 					</div>
 				</div>
 

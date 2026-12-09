@@ -4,7 +4,7 @@
  * Plugin Name:       Ultimate Push Notifications
  * Plugin URI:        https://codesolz.net/our-products/wordpress-plugin/ultimate-push-notifications/
  * Description:       Self-hosted web push for WordPress — one-click setup, unlimited subscribers in your own database, a composer with live preview, push on publish, 29 automations for WooCommerce, BuddyPress, Contact Form 7 and membership plugins, a background delivery queue, click tracking and a health check that tells you when the channel breaks. Works on desktop, Android and iPhone. No Firebase, no per-subscriber fees.
- * Version:           1.6.3
+ * Version:           1.7.2
  * Author:            CodeSolz
  * Author URI:        https://www.codesolz.net
  * License:           GPLv3
@@ -12,8 +12,8 @@
  * Domain Path:       /languages
  * Text Domain:       ultimate-push-notifications
  * Requires PHP: 7.4
- * Requires At Least: 4.0
- * Tested Up To: 7.1
+ * Requires At Least: 5.0
+ * Tested Up To: 7.2
  * WC requires at least: 4.0
  * WC tested up to: 11.0
  */
@@ -37,14 +37,14 @@ class Ultimate_Push_Notifications {
 	 *
 	 * @var String
 	 */
-	private static $version = '1.6.3';
+	private static $version = '1.7.2';
 
 	/**
 	 * Hold version
 	 *
 	 * @var String
 	 */
-	private static $db_version = '1.6.1';
+	private static $db_version = '1.7.0';
 
 	/**
 	 * Hold nameSpace
